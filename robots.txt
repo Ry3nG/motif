@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://ry3ng.github.io/motif/sitemap.xml
