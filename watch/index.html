@@ -99,6 +99,8 @@
         color: var(--lime);
         width: 33px;
       }
+      a.download { color: var(--lime); text-decoration:none; font-weight:600; font-size:14px; }
+      a.download:hover { text-decoration:underline; text-underline-offset:4px; }
       #language {
         margin-left: auto;
         border: none;
@@ -465,8 +467,8 @@
       <div id="cards" role="group" aria-label="Clips / 片段"></div>
     </main>
     <footer>
-      <p class="en">Keep this page and the numbered MP4 files together.</p>
-      <p class="cn">请把此页与编号 MP4 放在同一文件夹。</p>
+      <a class="download" href="Motif-clips.zip" download><span class="en">↓ Download offline clips · 9.7 MB</span><span class="cn">↓ 下载原始片段和离线对比页 · 9.7 MB</span></a>
+      
       <p class="en">Space · Play / pause　 ← → · Change clip　 C · Compare</p>
       <p class="cn">空格 播放或暂停　← → 切换片段　C 并排比较</p>
     </footer>
@@ -505,6 +507,7 @@
       const cards = [],
         pad = (n) => String(n).padStart(3, '0'),
         name = (i) => pad(i + 1) + '.mp4';
+      const preview = (k) => posters[k].replace('.webp', '.mp4');
       const language = new URLSearchParams(location.search).get('lang');
       let zh = language ? language === 'zh' : chinese,
         i = 0,
@@ -553,8 +556,8 @@
         $('loading').hidden = true;
         $('error').hidden = false;
         $('error').textContent = tr(
-          'Could not play this clip. Check that the numbered MP4 files are next to this page.',
-          '无法播放，请确认编号 MP4 与此页在同一文件夹。',
+          'This clip could not load. Press play to try again.',
+          '视频未加载，点击播放重试。',
         );
       }
       function sync(force = false) {
@@ -618,7 +621,7 @@
         i = k;
         $('error').hidden = true;
         if (posters[i]) v.poster = posters[i];
-        v.src = name(i);
+        v.src = preview(i);
         v.load();
         v.playbackRate = speed;
         if (pin >= 0 && w.readyState > 0) {
@@ -652,7 +655,7 @@
         } else {
           pin = i;
           if (posters[pin]) w.poster = posters[pin];
-          w.src = name(pin);
+          w.src = preview(pin);
           w.preload = 'auto';
           w.load();
           select((i + 1) % cards.length, true);
