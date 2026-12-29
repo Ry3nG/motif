@@ -1,0 +1,9 @@
+DINOv2 ViT-S/14
+Copyright (c) Meta Platforms, Inc. and affiliates.
+https://github.com/facebookresearch/dinov2
+https://huggingface.co/facebook/dinov2-small/tree/ed25f3a31f01632728cabb09d1542f84ab7b0056
+
+The original weights are licensed under Apache-2.0. See LICENSE-DINOv2.txt.
+Modified for this application by converting to an FP16 Core ML program with
+a fixed 224 by 224 input, spatial pooling, and normalized global and local
+features. The model runs on the device.

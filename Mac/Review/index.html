@@ -1,0 +1,751 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; base-uri 'none'; form-action 'none'"
+    />
+    <title>Motif · Review</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f2f2ef;
+        --sub: #b2b5bc;
+        --black: #101113;
+        --surface: #1c1e21;
+        --stroke: #34363b;
+        --match: #b5bcff;
+        --lime: #d1fa74;
+        font:
+          15px/1.4 -apple-system,
+          BlinkMacSystemFont,
+          'PingFang SC',
+          sans-serif;
+        background: var(--black);
+        color: var(--ink);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        width: min(92%, 1480px);
+        margin: 0 auto;
+      }
+      button,
+      input {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        border: 1px solid var(--stroke);
+        border-radius: 9px;
+        background: var(--surface);
+        padding: 9px 15px;
+        font-weight: 560;
+      }
+      button:hover {
+        background: #303336;
+      }
+      button:disabled {
+        opacity: 0.4;
+        cursor: default;
+      }
+      button:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--match);
+        outline-offset: 3px;
+      }
+      [hidden],
+      :lang(en) .cn,
+      :lang(zh) .en {
+        display: none !important;
+      }
+      svg {
+        display: block;
+        flex-shrink: 0;
+      }
+      header,
+      .brand,
+      .actions,
+      .title,
+      .transport,
+      .subhead,
+      footer,
+      .rail-control,
+      .time {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      header {
+        height: 80px;
+        border-bottom: 1px solid var(--stroke);
+      }
+      .brand {
+        font-size: 25px;
+        font-weight: 700;
+        letter-spacing: -1px;
+        gap: 9px;
+      }
+      .brand svg {
+        color: var(--lime);
+        width: 33px;
+      }
+      #language {
+        margin-left: auto;
+        border: none;
+        background: none;
+        font-size: 14px;
+        color: var(--sub);
+      }
+      h1,
+      h2,
+      p,
+      figure {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(24px, 3vw, 42px);
+        font-weight: 610;
+        letter-spacing: -0.035em;
+      }
+      .title {
+        margin: clamp(15px, 3vh, 36px) 0 18px;
+        justify-content: space-between;
+        flex-wrap: wrap;
+      }
+      .actions {
+        gap: 8px;
+      }
+      .actions button {
+        font-size: 14px;
+      }
+      .on {
+        color: var(--lime);
+        border-color: #a3c06d75;
+        background: #29321d;
+      }
+      .mono,
+      .time,
+      time {
+        font:
+          13px ui-monospace,
+          monospace;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.015em;
+      }
+      .sub {
+        color: var(--sub);
+      }
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 12px;
+      }
+      .stage.pair {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      figure {
+        border-radius: 14px;
+        background: #08090b;
+        overflow: hidden;
+        position: relative;
+        display: grid;
+        place-items: center;
+        min-height: 180px;
+        height: min(52vh, 47vw);
+        cursor: pointer;
+      }
+      .pair figure {
+        height: min(46vh, 31vw);
+      }
+      figure video {
+        display: block;
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+      }
+      figcaption {
+        position: absolute;
+        top: 17px;
+        left: 16px;
+        color: #f8f8fa;
+        background: #111317c9;
+        padding: 7px 10px;
+        border-radius: 6px;
+        font-size: 13px;
+      }
+      figcaption:before {
+        content: '';
+        display: inline-block;
+        vertical-align: 1px;
+        background: var(--match);
+        width: 7px;
+        height: 7px;
+        border-radius: 2px;
+        margin-right: 8px;
+      }
+      #reference figcaption:before {
+        background: var(--lime);
+      }
+      #play {
+        border-radius: 50%;
+        width: 43px;
+        height: 43px;
+        background: var(--lime);
+        border: none;
+        color: var(--black);
+        flex-shrink: 0;
+        padding: 0;
+      }
+      .transport {
+        gap: 17px;
+        padding: 18px 0;
+        border-bottom: 1px solid var(--stroke);
+      }
+      .transport input {
+        flex: 1;
+        min-width: 0;
+        accent-color: var(--lime);
+        height: 5px;
+        cursor: ew-resize;
+      }
+      .transport .time {
+        gap: 6px;
+        min-width: 100px;
+      }
+      #mute,
+      #speed,
+      .rail-control button {
+        padding: 7px 10px;
+        font-size: 13px;
+      }
+      #speed {
+        min-width: 60px;
+      }
+      .subhead {
+        padding: 21px 0 14px;
+      }
+      h2 {
+        font-size: 17px;
+        font-weight: 570;
+      }
+      .rail-control {
+        margin-left: auto;
+        gap: 7px;
+      }
+      .rail-control svg {
+        width: 14px;
+      }
+      #cards {
+        position: relative;
+        display: flex;
+        gap: 13px;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+        padding: 2px 1px 12px;
+      }
+      .card {
+        flex: 0 0 clamp(155px, 14vw, 230px);
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        padding: 4px;
+        border: 1px solid var(--stroke);
+        border-radius: 10px;
+        scroll-snap-align: start;
+        overflow: hidden;
+      }
+      .card.active {
+        border-color: var(--match);
+        color: var(--match);
+        background: #242836;
+      }
+      .card.anchor {
+        border-color: var(--lime);
+        color: var(--lime);
+      }
+      .card video {
+        display: block;
+        width: 100%;
+        aspect-ratio: 16/9;
+        object-fit: contain;
+        border-radius: 6px;
+        background: #0c0d0f;
+        pointer-events: none;
+      }
+      .card div {
+        padding: 9px 7px 6px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        font-size: 13px;
+      }
+      .card time {
+        color: var(--sub);
+        font-size: 11px;
+      }
+      #error {
+        color: #ffd8ae;
+        background: #37271a;
+        border-radius: 8px;
+        margin-top: 14px;
+        padding: 14px 17px;
+      }
+      footer {
+        flex-wrap: wrap;
+        justify-content: space-between;
+        font-size: 12px;
+        color: #9b9ea5;
+        padding: 9px 0 32px;
+      }
+      #credits {
+        border-top: 1px solid var(--stroke);
+        padding: 14px 0 30px;
+        line-height: 1.7;
+        color: var(--sub);
+        font-size: 12px;
+        word-break: break-word;
+      }
+      #credits a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      #credits summary {
+        cursor: pointer;
+      }
+      @media (max-width: 690px) {
+        header {
+          height: 63px;
+        }
+        .brand {
+          font-size: 21px;
+        }
+        .title {
+          margin-top: 20px;
+        }
+        .title,
+        .transport {
+          gap: 12px;
+        }
+        .actions {
+          gap: 5px;
+        }
+        .actions button {
+          font-size: 12px;
+          padding: 8px 10px;
+        }
+        .stage {
+          gap: 7px;
+        }
+        figure {
+          height: 52vw;
+          border-radius: 9px;
+        }
+        .stage.pair {
+          grid-template-columns: 1fr;
+        }
+        .pair figure {
+          height: clamp(145px, 38vw, 245px);
+          min-height: 130px;
+        }
+        figcaption {
+          top: 8px;
+          left: 8px;
+          padding: 5px 7px;
+          font-size: 11px;
+        }
+        #play {
+          width: 36px;
+          height: 36px;
+        }
+        .transport {
+          gap: 9px;
+          flex-wrap: wrap;
+          padding: 15px 0;
+        }
+        .transport .time {
+          font-size: 11px;
+          min-width: 0;
+        }
+        .transport input {
+          order: -1;
+          flex-basis: 100%;
+          margin-bottom: 9px;
+        }
+        #speed {
+          margin-left: auto;
+        }
+        .subhead {
+          padding-top: 16px;
+        }
+        .card {
+          flex-basis: 142px;
+        }
+        footer {
+          display: block;
+          line-height: 1.8;
+        }
+        footer p + p {
+          margin-top: 5px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 38 32" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round">
+          <path d="M4 24 11 8M15 24 24 4M27 24 33 11" /></svg
+        >Motif
+      </div>
+      <span class="sub">/</span><span class="sub en">Clip review</span><span class="sub cn">片段复核</span>
+      <button id="language"><span class="en">中文</span><span class="cn">English</span></button>
+    </header>
+    <main>
+      <div class="title">
+        <h1 id="title"></h1>
+        <div class="actions">
+          <button id="compare" aria-pressed="false"></button>
+          <button id="auto" aria-pressed="false">
+            <span class="en">Play all</span><span class="cn">连续播放</span>
+          </button>
+          <button id="repeat" aria-pressed="false">
+            <span class="en">Loop</span><span class="cn">循环</span>
+          </button>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <figure id="reference" hidden>
+          <video id="twin" playsinline muted preload="metadata"></video>
+          <figcaption id="pinned"></figcaption>
+        </figure>
+        <figure>
+          <video id="main" playsinline muted preload="metadata"></video>
+          <figcaption id="label"></figcaption>
+        </figure>
+      </div>
+      <p role="status" id="error" hidden></p>
+      <div class="transport">
+        <button id="play">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor">
+            <path id="playIcon" d="M6 3 21 12 6 21Z" />
+          </svg>
+        </button>
+        <div class="time">
+          <span id="at">0:00.0</span><span class="sub">/</span><span class="sub" id="duration">0:00.0</span>
+        </div>
+        <input aria-label="Playhead / 进度" id="scrub" type="range" min="0" max="1000" step="1" value="0" />
+        <button id="speed">1×</button><button id="mute"></button>
+      </div>
+      <div class="subhead">
+        <h2 id="count"></h2>
+        <span class="mono sub" id="length"></span>
+        <div class="rail-control">
+          <button id="prev" aria-label="Previous / 上一段">←</button
+          ><button id="next" aria-label="Next / 下一段">→</button>
+        </div>
+      </div>
+      <div id="cards" role="group" aria-label="Clips / 片段"></div>
+    </main>
+    <footer>
+      <p class="en">Keep this page and the numbered MP4 files together.</p>
+      <p class="cn">请把此页与编号 MP4 放在同一文件夹。</p>
+      <p class="en">Space · Play / pause　 ← → · Change clip　 C · Compare</p>
+      <p class="cn">空格 播放或暂停　← → 切换片段　C 并排比较</p>
+    </footer>
+    <details id="credits" hidden>
+      <summary>Example footage / 示例素材</summary>
+      SO-101 · Luc Salommez (2026), cropped, edited and re-encoded ·
+      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a> ·
+      <a
+        href="https://huggingface.co/datasets/lsalomme/so101-d1v2-cube-pick-place"
+        rel="noreferrer"
+        target="_blank"
+        >Cube</a
+      >
+      ·
+      <a href="https://huggingface.co/datasets/lsalomme/so101-d2v1-case-open" rel="noreferrer" target="_blank"
+        >Case</a
+      >
+      ·
+      <a href="https://huggingface.co/datasets/lsalomme/so101-d3v1-pen-cup" rel="noreferrer" target="_blank"
+        >Pen</a
+      >
+      ·
+      <a href="https://huggingface.co/datasets/lsalomme/so101-d4v1-push-box" rel="noreferrer" target="_blank"
+        >Push</a
+      >
+    </details>
+    <script id="manifest" type="application/json">
+      __MOTIF_CLIPS__
+    </script>
+    <script>
+      'use strict';
+      const { durations, demo, chinese } = JSON.parse(document.querySelector('#manifest').textContent);
+      const $ = (id) => document.getElementById(id),
+        v = $('main'),
+        w = $('twin');
+      const cards = [],
+        pad = (n) => String(n).padStart(3, '0'),
+        name = (i) => pad(i + 1) + '.mp4';
+      let zh = chinese,
+        i = 0,
+        pin = -1,
+        speed = 1,
+        repeat = false,
+        autoplay = false,
+        raf;
+      const tr = (en, cn) => (zh ? cn : en);
+      function clock(sec) {
+        const x = Math.round(Math.max(0, sec) * 10);
+        return Math.floor(x / 600) + ':' + String(Math.floor(x / 10) % 60).padStart(2, '0') + '.' + (x % 10);
+      }
+      function state(id, on) {
+        $(id).classList.toggle('on', on);
+        $(id).setAttribute('aria-pressed', String(on));
+      }
+      function words() {
+        document.documentElement.lang = zh ? 'zh-CN' : 'en';
+        $('title').textContent =
+          pin < 0 ? tr('Clip ', '片段 ') + pad(i + 1) : pad(pin + 1) + '   /   ' + pad(i + 1);
+        $('label').textContent = name(i);
+        $('pinned').textContent = tr('Pinned · ', '固定 · ') + name(pin);
+        $('compare').textContent =
+          pin < 0 ? tr('Pin & compare', '固定并对比') : tr('Stop comparing', '退出对比');
+        $('count').textContent =
+          durations.length + tr(durations.length === 1 ? ' clip' : ' clips', ' 个片段');
+        $('length').textContent = clock(durations.reduce((a, b) => a + b, 0) / 1000);
+        $('mute').textContent = v.muted ? tr('Unmute', '取消静音') : tr('Mute', '静音');
+        $('play').setAttribute('aria-label', tr('Play or pause', '播放或暂停'));
+        $('speed').title = tr('Playback speed', '播放速度');
+        $('compare').disabled = durations.length < 2;
+        state('compare', pin >= 0);
+        state('repeat', repeat);
+        state('auto', autoplay);
+        cards.forEach((el, k) => {
+          el.classList.toggle('active', k === i);
+          el.classList.toggle('anchor', k === pin);
+          el.setAttribute('aria-pressed', String(k === i));
+        });
+        if (v.error || (pin >= 0 && w.error)) failure();
+      }
+      function failure() {
+        $('error').hidden = false;
+        $('error').textContent = tr(
+          'Could not play this clip. Check that the numbered MP4 files are next to this page.',
+          '无法播放，请确认编号 MP4 与此页在同一文件夹。',
+        );
+      }
+      function sync(force = false) {
+        if (pin < 0 || !w.duration || !v.duration) return;
+        const target = Math.min(w.duration, (v.currentTime / v.duration) * w.duration),
+          r = (w.duration / v.duration) * speed;
+        if (r >= 0.25 && r <= 4) {
+          if (w.playbackRate !== r) w.playbackRate = r;
+          if (!v.paused && w.paused && !w.ended) w.play().catch(() => {});
+        } else w.pause();
+        if (force || (!w.seeking && Math.abs(w.currentTime - target) > 0.075)) w.currentTime = target;
+      }
+      function paint() {
+        const d = Number.isFinite(v.duration) ? v.duration : durations[i] / 1000;
+        $('at').textContent = clock(v.currentTime);
+        $('duration').textContent = clock(d);
+        $('scrub').value = (1000 * v.currentTime) / d;
+        $('playIcon').setAttribute('d', v.paused ? 'M6 3 21 12 6 21Z' : 'M5 4H10V20H5ZM14 4H19V20H14Z');
+        sync();
+      }
+      function tick() {
+        cancelAnimationFrame(raf);
+        paint();
+        if (!v.paused) raf = requestAnimationFrame(tick);
+      }
+      function pause() {
+        v.pause();
+        w.pause();
+        cancelAnimationFrame(raf);
+      }
+      function play() {
+        if (v.ended) v.currentTime = 0;
+        v.playbackRate = speed;
+        v.play().catch((e) => {
+          if (e.name !== 'AbortError') failure();
+        });
+      }
+      function toggle() {
+        if (v.paused) play();
+        else pause();
+      }
+      function select(k, run) {
+        if (k < 0 || k >= durations.length || k === pin) return;
+        pause();
+        i = k;
+        $('error').hidden = true;
+        v.src = name(i);
+        v.load();
+        v.playbackRate = speed;
+        if (pin >= 0 && w.readyState > 0) w.currentTime = 0;
+        words();
+        paint();
+        const c = cards[i],
+          rail = $('cards');
+        if (
+          c.offsetLeft + c.offsetWidth > rail.scrollLeft + rail.clientWidth ||
+          c.offsetLeft < rail.scrollLeft
+        )
+          rail.scrollLeft = c.offsetLeft;
+        if (run) play();
+      }
+      function next(dir, run = !v.paused) {
+        let n = (i + dir + cards.length) % cards.length;
+        if (n === pin) n = (n + dir + cards.length) % cards.length;
+        if (n !== i) select(n, run);
+      }
+      function compare() {
+        if (cards.length < 2) return;
+        if (pin >= 0) {
+          pin = -1;
+          w.pause();
+          w.removeAttribute('src');
+          w.load();
+        } else {
+          pin = i;
+          w.src = name(pin);
+          w.load();
+          select((i + 1) % cards.length, true);
+        }
+        $('reference').hidden = pin < 0;
+        $('stage').classList.toggle('pair', pin >= 0);
+        words();
+        sync(true);
+      }
+      const visible = new IntersectionObserver(
+        (entries) => {
+          for (const e of entries) {
+            const t = e.target;
+            if (e.isIntersecting) {
+              if (!t.hasAttribute('src')) t.src = t.dataset.src;
+            } else if (t.hasAttribute('src')) {
+              t.removeAttribute('src');
+              t.load();
+            }
+          }
+        },
+        { root: $('cards'), rootMargin: '150px' },
+      );
+      durations.forEach((ms, k) => {
+        const card = document.createElement('button'),
+          thumb = document.createElement('video');
+        thumb.dataset.src = name(k) + '#t=' + Math.min(ms / 2000, 0.4);
+        thumb.preload = 'metadata';
+        thumb.muted = true;
+        thumb.playsInline = true;
+        thumb.tabIndex = -1;
+        const cap = document.createElement('div'),
+          ts = document.createElement('time');
+        ts.textContent = clock(ms / 1000);
+        cap.append(pad(k + 1), ts);
+        card.className = 'card';
+        card.append(thumb, cap);
+        card.onclick = () => {
+          if (k !== pin) select(k, true);
+          else compare();
+        };
+        $('cards').append(card);
+        cards.push(card);
+        visible.observe(thumb);
+      });
+      $('language').onclick = () => {
+        zh = !zh;
+        words();
+      };
+      $('prev').onclick = () => next(-1);
+      $('next').onclick = () => next(1);
+      $('compare').onclick = compare;
+      $('play').onclick = toggle;
+      $('stage').onclick = toggle;
+      $('mute').onclick = () => {
+        v.muted = !v.muted;
+        words();
+      };
+      $('repeat').onclick = () => {
+        repeat = !repeat;
+        if (repeat) autoplay = false;
+        words();
+        if (repeat) play();
+      };
+      $('auto').onclick = () => {
+        autoplay = !autoplay;
+        if (autoplay) {
+          repeat = false;
+          play();
+        }
+        words();
+      };
+      $('speed').onclick = () => {
+        const rates = [0.25, 0.5, 0.75, 1, 1.5, 2];
+        speed = rates[(rates.indexOf(speed) + 1) % rates.length];
+        $('speed').textContent = speed + '×';
+        v.playbackRate = speed;
+        sync(true);
+      };
+      $('scrub').oninput = () => {
+        if (v.duration) {
+          v.currentTime = (v.duration * Number($('scrub').value)) / 1000;
+          sync(true);
+          paint();
+        }
+      };
+      v.onplay = tick;
+      v.onpause = () => {
+        w.pause();
+        paint();
+      };
+      v.ontimeupdate = paint;
+      v.onloadedmetadata = paint;
+      w.onloadedmetadata = () => sync(true);
+      v.onerror = failure;
+      w.onerror = () => {
+        if (pin >= 0) failure();
+      };
+      v.onended = () => {
+        if (repeat) {
+          v.currentTime = 0;
+          sync(true);
+          play();
+        } else if (autoplay) {
+          const n = i + 1 === pin ? i + 2 : i + 1;
+          if (n < cards.length) select(n, true);
+          else {
+            autoplay = false;
+            words();
+          }
+        }
+      };
+      document.addEventListener('keydown', (e) => {
+        if (e.metaKey || e.altKey || e.ctrlKey || e.target.tagName === 'INPUT') return;
+        if (e.key === ' ' && (e.target.tagName !== 'BUTTON' || e.target.classList.contains('card'))) {
+          e.preventDefault();
+          toggle();
+        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          next(e.key === 'ArrowLeft' ? -1 : 1);
+        } else if (e.key.toLowerCase() === 'c') compare();
+      });
+      $('credits').hidden = !demo;
+      select(0, false);
+    </script>
+  </body>
+</html>
