@@ -358,9 +358,14 @@ progress {
   border-top: 1px solid #393a3e;
   margin-top: 8px;
 }
-#below strong {
+#below summary {
+  cursor: pointer;
+  padding: 5px 0;
   font-size: 13px;
-  color: #eece9d;
+  color: var(--sub);
+}
+#below summary:hover {
+  color: var(--text, #fff);
 }
 #below .result {
   background: #262421;

@@ -30,7 +30,7 @@ const errors = {
     'Cannot read the video. Check file access, try an H.264 MP4 or reload the sample.',
     '无法读取视频。请检查文件权限、尝试 H.264 编码的 MP4 或重试样片。',
   ],
-  SHORT: ['Select at least four samples.', '请至少选取四个采样点。'],
+  SHORT: ['Select at least half a second.', '请选取至少半秒的动作。'],
   analysis: [
     'Analysis failed. Try a browser with WebAssembly or the Mac app.',
     '分析未完成，请使用支持 WebAssembly 的浏览器或 Mac 版。',
@@ -49,7 +49,7 @@ function release(s) {
   if (s.url) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=13', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
     worker.onmessage = ({ data }) =>
@@ -98,7 +98,7 @@ async function prepare(key, file, signal) {
     skipped: new Set(),
     keptView: false,
     url: URL.createObjectURL(asset),
-    rate: file ? 3 : 6,
+    rate: 6,
     threshold: 55,
     thumbs: [],
     hits: null,
@@ -190,6 +190,7 @@ async function openClip(key, file) {
     if (file && old) release(old);
     clips.set(key, s);
     clip = s;
+    $('below').open = false;
     const url = new URL(location.href);
     if (key === 'sport') url.searchParams.set('sample', key);
     else url.searchParams.delete('sample');
@@ -298,7 +299,7 @@ v.onended = () => {
   if (clip) clip.stop = Infinity;
 };
 
-const minSpan = () => Math.ceil((4 / clip.rate) * 20) / 20;
+const minSpan = () => Math.ceil((3 / clip.rate) * 20) / 20;
 function paintRange() {
   $('bar').style.left = (100 * clip.start) / clip.duration + '%';
   $('bar').style.right = 100 - (100 * clip.end) / clip.duration + '%';
@@ -440,8 +441,8 @@ async function analyze(s, signal) {
       signal.throwIfAborted();
       status(tr('Analyzing on this device', '正在本机分析'), i / count);
       $('workInfo').textContent = tr(
-        'Frame ' + (i + 1) + ' of ' + count + ' · 3 samples per second',
-        '正在分析第 ' + (i + 1) + ' / ' + count + ' 帧 · 每秒采样 3 帧',
+        'Frame ' + (i + 1) + ' of ' + count + ' · 6 samples per second',
+        '正在分析第 ' + (i + 1) + ' / ' + count + ' 帧 · 每秒采样 6 帧',
       );
       ctx.drawImage(decoder, 0, 0, 224, 224);
       const data = ctx.getImageData(0, 0, 224, 224).data;
@@ -475,6 +476,7 @@ async function analyze(s, signal) {
 }
 async function search(s) {
   const result = await send(s, 'search', { start: s.start, end: s.end });
+  $('below').open = false;
   s.hits = result.hits.map((h) => ({ ...h, id: s.id, skipped: s.skipped.has(rangeKey(h)) }));
   s.keptView = false;
   s.still = result.still;
@@ -559,7 +561,7 @@ function describe() {
           '样片使用预计算特征，在当前标签页实时匹配。',
         )
       : clip.indexed
-        ? tr('Local analysis · 3 samples per second', '已在本机分析 · 每秒采样 3 帧')
+        ? tr('Local analysis · 6 samples per second', '已在本机分析 · 每秒采样 6 帧')
         : tr(
             'Select one action, then run the local analysis.',
             '框选一次动作，点击查找即可在本机分析。',

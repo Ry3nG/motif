@@ -115,7 +115,7 @@ final class Library {
         for f in files {
             try token.check()
             try checkSource(f)
-            if let indexed = films[f.id], indexed.count >= 4 {
+            if let indexed = films[f.id], indexed.count >= 3 {
                 hits += try query.search(indexed, token: token)
             }
         }

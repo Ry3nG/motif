@@ -501,7 +501,8 @@
       const cards = [],
         pad = (n) => String(n).padStart(3, '0'),
         name = (i) => pad(i + 1) + '.mp4';
-      let zh = chinese,
+      const language = new URLSearchParams(location.search).get('lang');
+      let zh = language ? language === 'zh' : chinese,
         i = 0,
         pin = -1,
         speed = 1,

@@ -2,11 +2,10 @@ import Accelerate
 import CoreML
 import CoreVideo
 
-/// DINOv2-S/14. Returns one unit-length CLS block followed by the 16
-/// unit-length tiles in row-major order. Each block contains 384 floats.
+/// DINOv2-S/14 returns an 8 by 8 grid of unit-length descriptors in row-major order.
 final class FeatureEngine {
-    static let blockSize = 384
-    static let dimension = 17 * blockSize
+    static let blockSize = 96
+    static let dimension = 64 * blockSize
     private let model: MLModel
     private let input: MLImageConstraint
 

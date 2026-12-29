@@ -11,11 +11,11 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; media-src 'self' blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' blob:; base-uri 'none'; object-src 'none'; form-action 'none'"
     />
-    <title>Motif · Video search playground</title>
+    <title>Motif · Search by example</title>
     <link rel="icon" href="icon.png" />
     <script src="common.js"></script>
     <link rel="stylesheet" href="common.css" />
-    <link rel="stylesheet" href="try.css" />
+    <link rel="stylesheet" href="try.css?v=13" />
   </head>
   <body>
     <main class="wrap">
@@ -171,25 +171,17 @@
             <b id="score">55</b>
           </label>
           <div id="list"></div>
-          <div id="below" hidden>
-            <div class="line">
-              <strong>
-                <span class="en">Below cutoff</span>
-                <span class="cn">门槛下待核查</span>
-              </strong>
-              <span>
-                <span class="en">Outside candidate CSV</span>
-                <span class="cn">不在候选表内</span>
-              </span>
-            </div>
+          <details id="below" hidden>
+            <summary>
+              <span class="en">Explore lower scores</span>
+              <span class="cn">查看其他相似片段</span>
+            </summary>
             <div id="suggestion"></div>
             <p>
-              <span class="en">
-                Preview it, then keep or skip. Lower the cutoff to see more candidates.
-              </span>
-              <span class="cn">可能还有遗漏。可预览后保留或跳过，也可调低门槛查看更多。</span>
+              <span class="en">Choose Keep to add this clip to your selection.</span>
+              <span class="cn">点击「保留」即可将这段视频加入已选清单。</span>
             </p>
-          </div>
+          </details>
         </aside>
       </section>
       <div class="session">
@@ -253,7 +245,7 @@
       </div>
     </dialog>
     <script src="review.js"></script>
-    <script src="panel.js"></script>
-    <script src="studio.js"></script>
+    <script src="panel.js?v=13"></script>
+    <script src="studio.js?v=13"></script>
   </body>
 </html>

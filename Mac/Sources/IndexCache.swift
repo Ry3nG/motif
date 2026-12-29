@@ -21,7 +21,7 @@ struct IndexCache {
     private func header(_ source: Source, _ step: Double) -> Data {
         // Bump the format version if sampling, model weights or preprocessing change.
         let spec =
-            "motif-1/dinov2-s14/\(Film.dims)/\(source.revision)/\(source.duration.bitPattern)/\(step.bitPattern)"
+            "motif-2/dinov2-s14/\(Film.dims)/\(source.revision)/\(source.duration.bitPattern)/\(step.bitPattern)"
         return Data(SHA256.hash(data: Data(spec.utf8)))
     }
 

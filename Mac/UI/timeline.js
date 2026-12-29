@@ -20,11 +20,11 @@ function updateRange() {
     ? tr('查看片段结尾 O', 'Go to clip end O')
     : tr('用播放头位置设置终点', 'Set end at playhead');
   $('ref').title = tr('参考动作 · ', 'Reference · ') + sourceOf(ref.id).name + ' · R';
-  $('search').disabled = ref.end - ref.start + 0.001 < step * 4;
+  $('search').disabled = ref.end - ref.start + 0.001 < step * 3;
   $('tip').textContent = $('search').disabled
     ? tr(
-        '请选择至少 ' + (4 * step).toFixed(2) + ' 秒的参考动作',
-        'Select at least ' + (4 * step).toFixed(2) + ' seconds.',
+        '请选择至少 ' + (3 * step).toFixed(2) + ' 秒的参考动作',
+        'Select at least ' + (3 * step).toFixed(2) + ' seconds.',
       )
     : src.id !== ref.id
       ? tr('参考来自「' + sourceOf(ref.id).name + '」', 'Reference from ' + sourceOf(ref.id).name)

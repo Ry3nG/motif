@@ -78,7 +78,7 @@ let thumbCache = new WeakMap(),
 let mediaReady = false,
   queuedPlay = false;
 const sourceOf = (id) => files.find((f) => f.id === id);
-const minimum = () => Math.min(src.duration, Math.ceil(step * 400) / 100);
+const minimum = () => Math.min(src.duration, Math.ceil(step * 300) / 100);
 let picks = new Selections(),
   checking = false,
   auditBatch = [];

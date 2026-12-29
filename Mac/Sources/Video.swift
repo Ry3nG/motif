@@ -173,11 +173,22 @@ final class Cancellation {
     }
 }
 
+struct Hit {
+    let id: String, start: Double, end: Double, score: Float
+    var json: [String: Any] {
+        ["id": id, "start": start, "end": end, "score": Int(score.rounded())]
+    }
+    func overlap(_ other: Hit) -> Double {
+        guard id == other.id else { return 0 }
+        return max(0, min(end, other.end) - max(start, other.start)) / min(end - start, other.end - other.start)
+    }
+}
+
 struct Film {
     let source: Source
     let step: Double
     let features: [Float]
-    static let block = 384, dims = 17 * block
+    static let dims = FeatureEngine.dimension
     var count: Int { features.count / Film.dims }
 
     static func scan(

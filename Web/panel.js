@@ -89,6 +89,7 @@ function panel(kept) {
 }
 function selectClip(h) {
   if (!h || loading || searching) return;
+  if (h !== 'ref' && !isKeptView() && h.score < clip.threshold) $('below').open = true;
   for (const row of document.querySelectorAll('button.result')) {
     const focus = row.hit === h;
     row.classList.toggle('chosen', focus);
@@ -238,6 +239,7 @@ function render() {
   const next = !kept && alternative();
   $('below').hidden = !next;
   if (next) $('suggestion').append(card(next, true));
+  else $('below').open = false;
   reviewControls();
 }
 function saveCSV(name, header, rows) {
