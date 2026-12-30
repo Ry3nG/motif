@@ -53,20 +53,22 @@ function release(s) {
   if (s.url?.startsWith('blob:')) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js?v=131b', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=131c', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
     worker.onmessage = ({ data }) => {
       if (worker !== s.worker || searching?.signal.aborted) return;
       if (data.loaded !== undefined) {
         const { loaded, total } = data;
-        const mb = (n) => (n / 1e6).toFixed(1);
-        const amount = mb(loaded) + (total ? ' / ' + mb(total) : '') + ' MB';
+        const size = (bytes) => bytes < 1e6
+          ? Math.ceil(bytes / 1000) + ' KB'
+          : (bytes / 1e6).toFixed(1) + ' MB';
+        const amount = size(loaded) + ' / ' + size(total);
         const sample = type === 'demo';
         const label = sample
           ? tr('Loading sample index', '正在加载样片索引')
           : tr('Loading local analysis tools', '正在加载本机分析工具');
-        status(label, total ? Math.min(1, loaded / total) : undefined);
+        status(label, Math.min(1, loaded / total));
         const note = sample
           ? tr('Search runs on this device.', '检索在本机进行。')
           : tr('Your video stays in this tab.', '视频留在当前标签页。');
@@ -426,7 +428,7 @@ function status(message, fraction) {
     $('percent').textContent = '';
   } else {
     $('progress').value = fraction;
-    $('percent').textContent = Math.floor(100 * fraction) + '%';
+    $('percent').textContent = fraction > 0 && fraction < 0.01 ? '<1%' : Math.floor(100 * fraction) + '%';
   }
   if (!$('busy').open) $('busy').showModal();
 }
@@ -438,8 +440,8 @@ function canvas(w, h) {
 }
 async function analyze(s, signal) {
   $('workInfo').textContent = tr(
-    'First use downloads about 36 MB. Your video stays in this tab.',
-    '首次使用下载约 36 MB 的模型和运行库。视频留在当前标签页。',
+    'Loading 35.7 MB of analysis tools. Your video stays in this tab.',
+    '正在加载 35.7 MB 的模型和运行库。视频留在当前标签页。',
   );
   status(tr('Preparing local analysis…', '正在准备本机分析…'));
   await send(s, 'start', { duration: s.duration, rate: s.rate });

@@ -12,15 +12,12 @@ function unit(x, base, size) {
   for (let k = base; k < base + size; k++) x[k] *= scale;
 }
 
-// Count decoded bytes. Compressed responses may only advertise their wire length.
-async function assets(...paths) {
+// Fetch streams expose decoded bytes even when Content-Length measures compressed bytes.
+const ANALYSIS_BYTES = 35_662_197;
+async function assets(total, ...paths) {
   try {
     const responses = await Promise.all(paths.map((url) => fetch(url)));
     if (responses.some((r) => !r.ok)) throw Error();
-    const sizes = responses.map((r) =>
-      r.headers?.get('content-encoding') ? 0 : Number(r.headers?.get('content-length')) || 0,
-    );
-    const total = sizes.every(Boolean) ? sizes.reduce((a, b) => a + b) : 0;
     let loaded = 0, next = 0;
     function count(chunk, controller) {
       loaded += chunk.byteLength;
@@ -44,7 +41,7 @@ async function start() {
   if (session) return;
   const [ort, [model, runtime]] = await Promise.all([
     import('./ort.wasm.min.mjs'),
-    assets('./dino.onnx', './ort-wasm-simd-threaded.wasm'),
+    assets(ANALYSIS_BYTES, './dino.onnx', './ort-wasm-simd-threaded.wasm'),
   ]);
   self.postMessage({ initializing: true });
   ort.env.wasm.numThreads = 1;
@@ -123,7 +120,7 @@ self.onmessage = async ({ data: q }) => {
     let result = true;
     switch (q.type) {
       case 'demo': {
-        const [index] = await assets('./' + q.name + '.idx?v=131');
+        const [index] = await assets(q.n * WIDTH, './' + q.name + '.idx?v=131');
         const packed = new Int8Array(index);
         await install({ packed, length: q.n, rate: 6, duration: q.duration });
         break;
