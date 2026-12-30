@@ -90,7 +90,7 @@ const candidates = () =>
     .sort((a, b) =>
       sortByTime
         ? files.indexOf(sourceOf(a.id)) - files.indexOf(sourceOf(b.id)) || a.start - b.start
-        : b.score - a.score,
+        : a.num - b.num,
     );
 const selected = () => picks.items.map((p) => p.range);
 const visible = () => (showPicks ? selected() : checking ? auditBatch : candidates());
@@ -149,13 +149,14 @@ function receive(event, data) {
     return;
   }
   if ($('trim').open) {
-    if (event === 'files' || event === 'prepareProject') $('trim').close();
+    if (event === 'prepareVideos' || event === 'prepareProject') $('trim').close();
     else return;
   }
-  if (event === 'project') {
+  if (event === 'project' || event === 'files') {
     pending = false;
     $('wait').close();
-    if (data.items) {
+    if (data.items && event === 'files') load(data);
+    else if (data.items) {
       restoreProject(data);
       toast(tr('已打开工作区 · ', 'Opened workspace · ') + data.name);
     } else if (data.problem) error(data.problem);
@@ -166,14 +167,15 @@ function receive(event, data) {
   if (event !== 'help') $('guide').close();
   if (event !== 'settings') $('preferences').close();
   if (event === 'settings' && !$('preferences').open) $('settings').click();
-  if (event === 'prepareProject') {
+  if (event === 'prepareProject' || event === 'prepareVideos') {
     pause();
     pending = true;
     $('cancel').disabled = false;
-    receive('progress', { amount: 0, title: tr('打开工作区', 'Opening workspace') });
-    $('wait').showModal();
+    const title = event === 'prepareProject'
+      ? tr('打开工作区', 'Opening workspace') : tr('准备视频', 'Opening videos');
+    receive('progress', { amount: 0, title });
+    if (!$('wait').open) $('wait').showModal();
   }
-  if (event === 'files') load(data);
   if (['demo', 'open', 'append'].includes(event)) openBatch(event);
   if (['saveProject', 'saveProjectAs', 'openProject'].includes(event)) projectAction(event);
   if (event === 'help' && !$('guide').open) $('help').click();
@@ -196,7 +198,7 @@ async function openBatch(op) {
   pause();
   closeMenus();
   try {
-    const batch = await rpc(op);
+    const batch = await run(op, {}, tr('准备视频', 'Opening videos'));
     if (batch) op === 'append' && src ? appendBatch(batch) : await load(batch);
   } catch (e) {
     error(e);
@@ -235,6 +237,7 @@ function projectState() {
     speed,
     loop: repeat,
     pairing,
+    phaseSync: phases.auto,
     focus: focus ? (showPicks ? selected() : results).indexOf(focus) : null,
     incomplete,
     lowMotion,
@@ -290,6 +293,7 @@ function restoreProject(data) {
   setVideo(sourceOf(s.active), s.time, true);
   zoom = clamp(s.zoom, 1, maxZoom());
   origin = clamp(s.origin, 0, src.duration - span());
+  phases.auto = s.phaseSync ?? true;
   setPair(s.pairing);
   paintTrack();
   seek(s.time);
@@ -306,6 +310,7 @@ function load(data) {
   checking = false;
   focus = null;
   repeat = false;
+  phases.auto = true;
   incomplete = lowMotion = false;
   sortByTime = false;
   $('floor').value = 55;
@@ -318,13 +323,13 @@ function load(data) {
   const f = files[0];
   ref = {
     id: f.id,
-    start: f.demo ? 2.5 : 0,
-    end: f.demo ? 6.5 : Math.min(f.duration, Math.max(4, step * 6)),
+    start: 0,
+    end: Math.min(f.duration, Math.max(4, step * 6)),
     score: 100,
   };
-  setVideo(f, f.demo ? 4.2 : 0, true);
+  setVideo(f, 0, true);
   render();
-  if (f.demo) return search();
+  if (f.demo) return search(true, true);
   else if (step > 0.168)
     toast(
       tr(
@@ -418,12 +423,23 @@ $('cancel').onclick = () => {
   rpc('cancel');
   $('cancel').disabled = true;
 };
-async function search() {
-  if (!ref || pending || $('search').disabled) return;
-  const result = await run('search', { ref }, tr('分析视频', 'Analyzing videos'));
+async function search(automatic = false, opening = false) {
+  if (!ref || pending || (!automatic && $('search').disabled)) return;
+  const result = await run('search', automatic ? { ref, discoverIn: src.id } : { ref },
+    automatic ? tr('发现重复动作', 'Finding repeated movements') : tr('分析视频', 'Analyzing videos'));
   if (!result) return;
   focus = null;
   setPair(false);
+  if (automatic) {
+    ref = result.example;
+    setVideo(sourceOf(ref.id), ref.start + 0.4 * (ref.end - ref.start));
+    if (pos(ref.start) < 0 || pos(ref.end) > 100) {
+      zoom = 1;
+      origin = 0;
+      paintTrack();
+    }
+    if (!opening) dirty();
+  }
   const previous = results ?? [];
   showPicks = false;
   checking = false;
@@ -437,8 +453,12 @@ async function search() {
   thumbCache = new WeakMap();
   render();
   $('results').scrollTop = 0;
-  if (result.cacheFailures)
+  if (result.sceneIncomplete)
+    toast(tr('部分视频未能完成跨场景匹配，已显示可用结果。', 'Some scene comparisons failed. Available results are shown.'));
+  else if (result.cacheFailures)
     toast(tr('部分索引未写入磁盘，搜索已完成。', 'Some indexes could not be saved. Search completed.'));
+  else if (automatic && !opening)
+    toast(tr('已选取参考动作 · ', 'Auto-selected reference · ') + time(ref.start) + ' – ' + time(ref.end));
   else if (result.cacheHits)
     toast(
       tr(
@@ -447,7 +467,8 @@ async function search() {
       ),
     );
 }
-$('search').onclick = search;
+$('search').onclick = () => search();
+$('discover').onclick = () => search(true);
 async function save(clips) {
   const rows = picks.items;
   if (!rows.length) return;
@@ -520,6 +541,7 @@ async function localize(language) {
   const result = await rpc('language', language ? { language } : {});
   locale = result.language;
   applyLanguage(locale);
+  if (pairing) phases.labels();
   $('language').value = locale;
   $('toast').hidden = true;
   if (src) {
@@ -534,22 +556,26 @@ function preferenceStatus(text = '') {
   $('settingMessage').hidden = !text;
   $('settingMessage').textContent = text;
 }
-async function cacheSettings(change = {}) {
-  $('cacheEnabled').disabled = $('clearCache').disabled = true;
+async function syncPreferences(change = {}) {
+  $('sceneEnabled').disabled = $('cacheEnabled').disabled = $('clearCache').disabled = true;
   preferenceStatus();
   try {
     const state = await rpc('preferences', change);
     $('cacheEnabled').checked = state.enabled;
+    $('sceneSettings').hidden = !state.actionModel;
+    $('sceneEnabled').checked = state.scenes;
+    if ('scenes' in change) preferenceStatus(tr('下次查找时生效。', 'Applies to the next search.'));
     $('clearCache').disabled = state.size === 0;
     $('cacheNote').hidden = state.enabled || !state.size;
     const size = state.size === 0 ? '0 B' : (state.size / 1048576).toFixed(1) + ' MiB';
     $('storage').textContent = size + ' / ' + state.limit / 1073741824 + ' GiB';
     if (change.clear) preferenceStatus(tr('已清空磁盘上的索引。', 'Cleared indexes from disk.'));
   } catch (e) {
+    if ('scenes' in change) $('sceneEnabled').checked = !change.scenes;
     if ('enabled' in change) $('cacheEnabled').checked = !change.enabled;
     preferenceStatus(String(e.message || e));
   } finally {
-    $('cacheEnabled').disabled = false;
+    $('sceneEnabled').disabled = $('cacheEnabled').disabled = false;
   }
 }
 $('settings').onclick = () => {
@@ -558,7 +584,7 @@ $('settings').onclick = () => {
   closeMenus();
   $('guide').close();
   $('preferences').showModal();
-  cacheSettings();
+  syncPreferences();
 };
 $('done').onclick = () => $('preferences').close();
 $('language').onchange = async (e) => {
@@ -573,8 +599,9 @@ $('language').onchange = async (e) => {
     $('language').disabled = false;
   }
 };
-$('cacheEnabled').onchange = (e) => cacheSettings({ enabled: e.target.checked });
-$('clearCache').onclick = () => cacheSettings({ clear: true });
+$('sceneEnabled').onchange = (e) => syncPreferences({ scenes: e.target.checked });
+$('cacheEnabled').onchange = (e) => syncPreferences({ enabled: e.target.checked });
+$('clearCache').onclick = () => syncPreferences({ clear: true });
 document.querySelectorAll('[data-link]').forEach(
   (button) =>
     (button.onclick = () => {

@@ -1,0 +1,3 @@
+V-JEPA 2 ViT-L/16 · Meta Platforms, Inc. and affiliates · MIT
+https://huggingface.co/facebook/vjepa2-vitl-fpc16-256-ssv2/tree/4aa02df83918538fc21cfaf576382fa20e489a80
+Motif uses a Core ML adaptation at 160 px with 4-bit linear weights and the 174-way action head. The video predictor is not needed for recognition.

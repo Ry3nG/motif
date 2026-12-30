@@ -19,3 +19,5 @@ Luc Salommez 于 2026 年使用 LeRobot 录制并标注，按 [CC BY 4.0](https:
 | 39–47 | D4 · 1 | 推动棋子罐 | 41.80–45.47 |
 | 47–55 | D1 · 3 | 蓝色方块入盒 | 50.40–53.90 |
 | 55–63 | D1 · 4 | 蓝色方块入盒 | 58.47–61.40 |
+
+自动发现中的搬移动作排序使用了 Luc Salommez [SO-101 D5](https://huggingface.co/datasets/lsalomme/so101-d5v1-all-cubes) 录像的动作统计特征。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。

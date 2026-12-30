@@ -139,7 +139,7 @@ function render() {
   $('filter').hidden = $('sort').hidden = $('all').hidden = showPicks || checking;
   $('limit').textContent = $('floor').value;
   $('floor').style.setProperty('--pct', $('floor').value + '%');
-  $('sort').querySelector('span').textContent = sortByTime ? tr('时间', 'Time') : tr('分数', 'Score');
+  $('sort').querySelector('span').textContent = sortByTime ? tr('时间', 'Time') : tr('相关度', 'Relevance');
   const extra = showPicks ? [] : extras();
   const pendingCount = checking ? extra.length : list.filter(undecided).length;
   let summary = '';
@@ -223,10 +223,10 @@ function render() {
         ]
       : results === null
         ? [
-            tr('选取一次完整动作', 'Mark one full action'),
+            tr('查找重复动作', 'Find a repeated action'),
             tr(
-              '在时间轴上拖动框选，按 ⌘ ↵ 搜索所有视频。',
-              'Drag on the filmstrip. Press ⌘ Return to search.',
+              '点「自动发现」，或在时间轴框选一次动作，按 ⌘ ↵ 查找。',
+              'Choose Auto-find or drag across one action and press ⌘ Return.',
             ),
           ]
         : results.length
@@ -281,7 +281,7 @@ function resultRow(h) {
       ? tr('手动选区', 'Manual range')
       : h.skipped && !pick
         ? tr('已跳过', 'Skipped')
-        : tr('相似度 ', 'Score ') + h.score;
+        : (h.crossScene ? tr('跨场景 ', 'Across scenes ') : tr('相似度 ', 'Score ')) + h.score;
   const checkTitle = pick
     ? tr('移出已选', 'Remove from Kept')
     : tr('保留并查看下一条 K', 'Keep and advance K');

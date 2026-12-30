@@ -108,7 +108,7 @@ async function infer(data) {
 
 async function install(index) {
   if (!kernel) {
-    const response = await fetch('./motion.wasm?v=131');
+    const response = await fetch('./motion.wasm?v=20');
     if (!response.ok) throw Error('Search unavailable');
     const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
     kernel = instance.exports;
@@ -133,10 +133,20 @@ function search(start, end) {
   const still = kernel.motif_variation(input, length, a, b) < 0.0015;
   const n = kernel.motif_find(input, length, a, b, input, length, duration * rate, 1, output, LIMIT, 0, 0);
   if (n < 0) throw Error('Search failed');
-  const rows = new Float32Array(kernel.memory.buffer, output, n * 3);
+  // Each alignment reuses the output buffer. Keep the ranked rows independent.
+  const rows = new Float32Array(kernel.memory.buffer, output, n * 3).slice();
   const hits = [];
   for (let i = 0; i < rows.length; i += 3) {
-    hits.push({ start: rows[i] / rate, end: Math.min(duration, rows[i + 1] / rate), score: Math.round(rows[i + 2]) });
+    const hit = {
+      start: rows[i] / rate,
+      end: Math.min(duration, rows[i + 1] / rate),
+      score: Math.round(rows[i + 2]),
+    };
+    if (kernel.motif_align(input, length, rows[i], rows[i + 1], input, length, a, b, output)) {
+      const curve = new Float32Array(kernel.memory.buffer, output, 33);
+      hit.phase = Array.from(curve, (x) => Math.round(x * 10000) / 10000);
+    }
+    hits.push(hit);
   }
   return { hits, still };
 }
@@ -171,6 +181,15 @@ self.onmessage = async ({ data: q }) => {
       case 'restore':
         await install(q.index);
         break;
+      case 'discover': {
+        const found = kernel.motif_discover(input, length, duration * rate, output, 0, 0);
+        if (found < 0) throw Error('Discovery failed');
+        if (!found) throw Error('NO_REPEAT');
+        const [a, b] = new Float32Array(kernel.memory.buffer, output, 2);
+        const example = { start: a / rate, end: Math.min(duration, b / rate) };
+        result = { ...search(example.start, example.end), example };
+        break;
+      }
       case 'search':
         result = search(q.start, q.end);
         break;

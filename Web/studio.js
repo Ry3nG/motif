@@ -11,8 +11,8 @@ function stamp(seconds) {
   return pad(Math.floor(n / 6000)) + ':' + ((n % 6000) / 100).toFixed(2).padStart(5, '0');
 }
 const presets = {
-  pick: { name: 'SO-101', duration: 63, n: 378, start: 2.5, end: 6.5, frame: 4.2 },
-  sport: { name: 'Interval Push-ups', duration: 51.43, n: 309, start: 5.1, end: 8.2, frame: 7 },
+  pick: { name: 'SO-101', duration: 63, n: 378 },
+  sport: { name: 'Interval Push-ups', duration: 51.43, n: 309 },
 };
 const clips = new Map();
 let clip,
@@ -29,6 +29,10 @@ const errors = {
   media: [
     'Cannot read the video. Check file access, try an H.264 MP4 or reload the sample.',
     '无法读取视频。请检查文件权限、尝试 H.264 编码的 MP4 或重试样片。',
+  ],
+  NO_REPEAT: [
+    'No clear repetition found. Mark one action and choose Find repeats.',
+    '没有发现清晰的重复动作。请框选一次，再点「查找相似动作」。',
   ],
   SHORT: ['Select at least half a second.', '请选取至少半秒的动作。'],
   DECODE: [
@@ -57,7 +61,7 @@ function release(s) {
   if (s.url?.startsWith('blob:')) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js?v=131d', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=20', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
     worker.onmessage = ({ data }) => {
@@ -116,7 +120,7 @@ async function savedExample(key, signal) {
   const url = 'assets/' + key + '.mp4';
   const [video, session] = await Promise.all([
     fetch(url, { signal, headers: { Range: 'bytes=0-1' } }),
-    fetch('./examples.json?v=131', { signal }),
+    fetch('./examples.json?v=20', { signal }),
   ]);
   if (!video.ok || !session.ok) throw Error('media');
   const result = (await session.json())[key];
@@ -133,7 +137,8 @@ async function prepare(key, file, signal) {
   };
   if (!file) {
     const sample = await savedExample(key, signal);
-    s.defaults = presets[key];
+    const { start, end } = sample.result.example;
+    s.defaults = { ...presets[key], start, end, frame: start + .4 * (end - start) };
     s.url = sample.url;
     s.saved = sample.result;
     Object.assign(s, s.defaults);
@@ -167,7 +172,7 @@ async function prepare(key, file, signal) {
 }
 function controls() {
   const disabled = !!loading || !!searching || !clip;
-  for (const name of ['a', 'b', 'ref', 'in', 'out', 'run', 'reset', 'min'])
+  for (const name of ['a', 'b', 'ref', 'in', 'out', 'run', 'discover', 'reset', 'min'])
     $(name).disabled = disabled;
   for (const name of ['local', 'pick', 'sport']) {
     const active = (loading?.key || clip?.key) === name;
@@ -214,6 +219,7 @@ async function openClip(key, file) {
     }
     cancelAnimationFrame(seek);
     v.pause();
+    stopComparison();
     if (clip) clip.frame = v.currentTime;
     if (file && old) release(old);
     clips.set(key, s);
@@ -261,6 +267,7 @@ function closeLocal() {
   if (!local || searching || loading || !mayClose(local)) return;
   clips.delete('local');
   if (local === clip) {
+    stopComparison();
     v.pause();
     v.removeAttribute('src');
     v.load();
@@ -280,13 +287,87 @@ function closeLocal() {
   release(local);
   describe();
 }
+const echo = $('echo');
+let comparing = false, original;
+const phase = new PhaseTrack($('alignment'), (fraction) => {
+  const h = focused();
+  if (!comparing || !h) return;
+  v.pause();
+  clip.stop = h.end;
+  v.currentTime = Math.min(h.end - .002, h.start + fraction * (h.end - h.start));
+  syncComparison(true);
+}, () => syncComparison(true));
+
+const dualPlay = document.createElement('button');
+dualPlay.id = 'dualPlay';
+dualPlay.type = 'button';
+$('alignment').prepend(dualPlay);
+function updatePairLabels() {
+  dualPlay.textContent = v.paused ? '▶' : 'Ⅱ';
+  const action = v.paused ? tr('Play both', '同步播放') : tr('Pause both', '同步暂停');
+  dualPlay.title = action;
+  dualPlay.setAttribute('aria-label', action);
+  if (comparing && original) {
+    $('echoLabel').textContent = tr('Reference', '参考动作') +
+      (isKeptView() ? ' · ' + stamp(original.start) : '');
+  }
+}
+dualPlay.onclick = () => {
+  if (v.paused) v.play().catch(() => {});
+  else v.pause();
+};
+function syncComparison(force) {
+  const h = focused();
+  if (!comparing || !h || !original || echo.readyState < 1) return;
+  phase.sync(echo, (v.currentTime - h.start) / (h.end - h.start), original, h, v.playbackRate, force);
+}
+function stopComparison() {
+  comparing = false;
+  v.controls = true;
+  original = null;
+  echo.pause();
+  if (echo.hasAttribute('src')) {
+    echo.removeAttribute('src');
+    echo.load();
+  }
+  $('screen').classList.remove('paired');
+  echo.hidden = $('echoLabel').hidden = $('alignment').hidden = true;
+}
+function compareWith(h) {
+  if (!h || h === 'ref') return stopComparison();
+  comparing = true;
+  original = isKeptView() ? clip.kept.find(h).reference : clip;
+  v.controls = false;
+  phase.bind(h.phase, original.end - original.start);
+  updatePairLabels();
+  $('screen').classList.add('paired');
+  echo.hidden = $('echoLabel').hidden = $('alignment').hidden = false;
+  if (echo.getAttribute('src') !== clip.url) echo.src = clip.url;
+  syncComparison(true);
+  if (!v.paused) echo.play().catch(() => {});
+}
+echo.onloadedmetadata = () => syncComparison(true);
+$('pair').onclick = () => {
+  if (loading || searching || !clip) return;
+  if (comparing) stopComparison();
+  else if (focused()) compareWith(focused());
+  else {
+    comparing = true;
+    selectClip(isKeptView() ? clip.kept.items[0].range : queued()[0] || visible()[0]);
+  }
+  reviewControls();
+  describe();
+};
+
 function preview(target) {
   if (!clip || loading || searching) return;
   cancelAnimationFrame(seek);
   clip.selected = target;
+  if (comparing) compareWith(target);
   const ref = target === 'ref';
   clip.stop = ref ? clip.end : target.end;
   v.currentTime = ref ? clip.start : target.start;
+  syncComparison(true);
   describe();
   v.play().catch(() => {});
   if (!ref && innerWidth <= 890) {
@@ -299,9 +380,12 @@ function updateHead() {
   if (!clip) return;
   $('needle').style.left = (100 * v.currentTime) / clip.duration + '%';
   if (v.currentTime >= clip.stop) {
+    const end = clip.stop;
     clip.stop = Infinity;
     v.pause();
+    if (comparing) v.currentTime = end - .002;
   }
+  if (!v.paused) syncComparison(false);
 }
 v.onerror = () => {
   if (clip && !loading && v.getAttribute('src') === clip.url) warn('media');
@@ -310,6 +394,7 @@ v.onseeking = () => {
   if (!clip?.selected) return;
   const range = clip.selected === 'ref' ? clip : clip.selected;
   if (v.currentTime >= range.start - 0.01 && v.currentTime <= range.end + 0.01) return;
+  stopComparison();
   clip.stop = Infinity;
   clip.selected = null;
   const row = document.querySelector('button.result.chosen');
@@ -318,8 +403,22 @@ v.onseeking = () => {
   describe();
   reviewControls();
 };
+v.onseeked = () => syncComparison(true);
 v.ontimeupdate = updateHead;
+v.onplaying = () => {
+  if (comparing) {
+    syncComparison(true);
+    echo.play().catch(() => {});
+  }
+};
+v.onwaiting = () => echo.pause();
 v.onplay = () => {
+  updatePairLabels();
+  const h = focused();
+  if (comparing && h) {
+    if (v.currentTime >= h.end - .01) v.currentTime = h.start;
+    clip.stop = h.end;
+  }
   cancelAnimationFrame(tick);
   function next() {
     updateHead();
@@ -327,7 +426,12 @@ v.onplay = () => {
   }
   next();
 };
-v.onpause = () => cancelAnimationFrame(tick);
+v.onpause = () => {
+  updatePairLabels();
+  cancelAnimationFrame(tick);
+  echo.pause();
+  syncComparison(true);
+};
 v.onended = () => {
   if (clip) clip.stop = Infinity;
 };
@@ -346,6 +450,8 @@ function updateRange(side) {
   if (side === 'a') left.value = Math.min(+left.value, +right.value - min);
   else right.value = Math.max(+right.value, +left.value + min);
   if (clip.start === +left.value && clip.end === +right.value) return;
+  stopComparison();
+  clip.autoFound = false;
   clip.start = +left.value;
   clip.end = +right.value;
   v.pause();
@@ -376,6 +482,8 @@ function mark(side) {
   updateRange(side);
 }
 function reset() {
+  stopComparison();
+  clip.autoFound = false;
   cancelAnimationFrame(seek);
   v.pause();
   Object.assign(clip, clip.defaults, {
@@ -566,7 +674,7 @@ function applyResults(s, result) {
 function clockSince(start) {
   return Math.floor((performance.now() - start) / 1000) + tr(' s elapsed', ' 秒');
 }
-async function find() {
+async function find(automatic = false) {
   if (!clip || searching || loading) return;
   searching = new AbortController();
   const { signal } = searching;
@@ -592,12 +700,23 @@ async function find() {
       $('busy').close();
     }
     signal.throwIfAborted();
-    const result = await send(clip, 'search', { start: clip.start, end: clip.end });
+    const result = automatic
+      ? await send(clip, 'discover')
+      : await send(clip, 'search', { start: clip.start, end: clip.end });
     signal.throwIfAborted();
+    stopComparison();
+    clip.autoFound = !!result.example;
+    if (result.example) {
+      Object.assign(clip, result.example);
+      left.value = clip.start;
+      right.value = clip.end;
+      paintRange();
+      v.currentTime = clip.start + .4 * (clip.end - clip.start);
+    }
     applyResults(clip, result);
     $('list').scrollTop = 0;
   } catch (e) {
-    if (!signal.aborted) warn(['SHORT', 'DOWNLOAD', 'DECODE'].includes(e.message) ? e.message : 'analysis');
+    if (!signal.aborted) warn(['SHORT', 'DOWNLOAD', 'DECODE', 'NO_REPEAT'].includes(e.message) ? e.message : 'analysis');
     if (!clip.indexed) {
       searching.abort();
       clip.worker?.terminate();
@@ -641,6 +760,18 @@ function describe() {
   const current = clip.selected;
   $('label').textContent =
     current === 'ref' ? tr('Reference', '参考动作') : current ? caption(current) : clip.name;
+  if (isKeptView() && comparing && original) {
+    $('why').textContent = tr('Original reference', '已选片段的原始参考') +
+      ' · ' + stamp(original.start) + ' – ' + stamp(original.end);
+    return;
+  }
+  if (clip.autoFound) {
+    $('why').textContent = tr(
+      'Auto-find chose the green range. Compare a match or adjust the range to search again.',
+      '绿色选区是自动找到的参考动作。可对比其他片段，或调整选区重新查找。',
+    );
+    return;
+  }
   $('why').textContent = clip.still
     ? tr(
         'Very little movement. Try a more distinctive action.',
@@ -648,13 +779,13 @@ function describe() {
       )
     : clip.key !== 'local'
       ? clip.hits && clip.fromSave
-        ? tr('Saved example · Search again to run it here.', '已载入示例结果。点击查找可在本机重新检索。')
+        ? tr('Saved Auto-find example · Run again to search on this device.', '已载入自动发现的示例结果。再次运行即可在本机重新检索。')
         : tr('Sample video · Search runs on this device.', '样片检索在本机运行。')
       : clip.indexed
         ? tr('Local analysis · 6 samples per second', '已在本机分析 · 每秒采样 6 帧')
         : tr(
-            'Select one action, then run the local analysis.',
-            '框选一次动作，点击查找即可在本机分析。',
+            'Choose Auto-find or mark one action to search on this device.',
+            '点击「自动发现」或手动框选一次动作，即可在本机查找。',
           );
 }
 bindPanel();
@@ -676,7 +807,8 @@ floor.oninput = () => {
     render();
   }
 };
-$('run').onclick = find;
+$('run').onclick = () => find();
+$('discover').onclick = () => find(true);
 $('in').onclick = () => mark('a');
 $('out').onclick = () => mark('b');
 $('ref').onclick = () => {
@@ -689,8 +821,22 @@ $('busy').oncancel = (e) => {
 };
 $('cancel').onclick = cancel;
 
+document.addEventListener('keydown', (event) => {
+  if (!clip || loading || searching || event.isComposing || event.repeat || event.altKey ||
+      event.ctrlKey || event.metaKey || event.target.closest('input,video,a,[contenteditable]')) return;
+  if ((event.key.toLowerCase() === 'c' && !$('review').hidden && !$('pair').hidden) ||
+      (comparing && event.key === 'Escape')) {
+    event.preventDefault();
+    $('pair').click();
+  } else if (comparing && event.key === ' ' && !event.target.closest('button')) {
+    event.preventDefault();
+    dualPlay.click();
+  }
+});
 document.addEventListener('motiflanguagechange', () => {
   warn(problem);
+  phase.labels();
+  updatePairLabels();
   render();
 });
 window.addEventListener('dragover', (e) => e.preventDefault());

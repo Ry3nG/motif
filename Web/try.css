@@ -755,3 +755,61 @@ dialog h2 {
     display: none;
   }
 }
+
+#discover {
+  color: var(--acid);
+  margin-left: auto;
+  min-height: 41px;
+  font-weight: 620;
+}
+#discover:hover { background: #414938; }
+#discover + .btn { margin-left: 0; }
+#pair[aria-pressed="true"] {
+  color: #cbceff;
+  border-color: #7377a9;
+  background: #303246;
+}
+.screen.paired {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  align-items: center;
+}
+.screen.paired video { aspect-ratio: 4 / 3; }
+.screen.paired #label { left: calc(50% + 12px); color: #ccceff; }
+#echoLabel { color: var(--acid); }
+#alignment { margin: 0; border-radius: 0; }
+@media (max-width: 1099px) {
+  #review { flex-wrap: wrap; }
+  .decisions { max-width: 100%; }
+  .decisions button { padding-inline: 9px; }
+}
+@media (max-width: 550px) {
+  .screen.paired { grid-template-columns: 1fr; }
+  .screen.paired video { aspect-ratio: 16 / 9; }
+  .screen.paired #label { top: calc(50% + 10px); left: 10px; }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; }
+  #discover, #run { margin: 0; width: 100%; }
+  .decisions button { padding-inline: 6px; font-size: 12px; white-space: nowrap; }
+}
+@media (max-width: 370px) {
+  .decisions { gap: 4px; }
+  .decisions button { padding-inline: 4px; font-size: 11px; }
+}
+
+#dualPlay {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 50%;
+  color: #101113;
+  background: #f4f5f0;
+  font-family: system-ui, sans-serif;
+  font-weight: 800;
+}
+#dualPlay:hover { background: var(--acid); }
+@media (max-width: 390px) {
+  #alignment { gap: 5px; }
+  #dualPlay { width: 29px; height: 29px; }
+}

@@ -6,6 +6,27 @@ enum Exporter {
         let original: Hit
         let reference: Hit?  // A manual range has no model score or reference.
     }
+    // A handoff may compare two cuts that used the same reference. Only
+    // include anonymous group numbers and normalized times for unedited cuts.
+    private static func timing(_ rows: [Entry]) -> [[Int]]? {
+        guard rows.contains(where: { $0.range.phase != nil }) else { return nil }
+        struct Reference: Hashable {
+            let id: String
+            let start, end: Double
+        }
+        var groups = [Reference: Int]()
+        return rows.map { row in
+            guard row.range.start == row.original.start, row.range.end == row.original.end,
+                Hit.validPhase(row.range.phase)
+            else { return [] }
+            let ref = row.reference ?? row.original
+            let key = Reference(id: ref.id, start: ref.start, end: ref.end)
+            if groups[key] == nil { groups[key] = groups.count }
+            let curve = row.range.phase?.map { Int(($0 * 10000).rounded()) } ?? []
+            return [groups[key]!] + curve
+        }
+    }
+
     static func write(
         rows: [Entry], sources: [Source], directory: URL,
         clips: Bool, token: Cancellation,
@@ -86,17 +107,17 @@ enum Exporter {
         try verifyFiles()
         try Data(csv.utf8).write(to: staging.appendingPathComponent("Motif.csv"))
         if clips {
-            // The handoff page has only clip lengths and flags. Original names, paths,
-            // scores, edit positions and thumbnails stay out of this document.
+            // Original names, paths, scores and edit positions stay in the CSV.
             guard let template = reviewTemplate else {
                 throw Issue(motifText("缺少离线复核页模板。", "The offline review template is missing."))
             }
             let review = try String(contentsOf: template, encoding: .utf8)
-            let metadata: [String: Any] = [
+            var metadata: [String: Any] = [
                 "durations": rows.map { max(1, Int((($0.range.end - $0.range.start) * 1000).rounded())) },
                 "demo": rows.contains { lookup[$0.range.id]?.demo == true },
                 "chinese": motifText("zh", "en") == "zh",
             ]
+            if let curves = timing(rows) { metadata["timing"] = curves }
             let json = String(
                 decoding: try JSONSerialization.data(withJSONObject: metadata, options: [.sortedKeys]),
                 as: UTF8.self)

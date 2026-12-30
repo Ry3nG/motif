@@ -185,9 +185,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             } catch { send("error", error.localizedDescription) }
             return
         }
-        do { send("files", try install(urls)) } catch { send("error", error.localizedDescription) }
+        send("prepareVideos")
+        install(urls) { data, problem in
+            self.send("files", data as? Obj ?? ["problem": problem ?? ""])
+        }
     }
-    func install(_ urls: [URL], sample: Bool = false, append: Bool = false) throws -> Obj {
+
+    private static func additions(_ urls: [URL], to previous: [Source]) throws -> [URL] {
         guard !urls.isEmpty, urls.count <= 48 else {
             throw Issue(motifText("请一次打开 1 到 48 个视频。", "Choose between 1 and 48 videos."))
         }
@@ -195,7 +199,6 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         else {
             throw Issue(motifText("请选择 MP4、MOV 或 M4V 视频。", "Choose MP4, MOV or M4V videos."))
         }
-        let previous = append ? sources : []
         var known = Set(previous.map { $0.url.standardizedFileURL })
         let added = urls.filter { known.insert($0.standardizedFileURL).inserted }
         guard !added.isEmpty else {
@@ -204,8 +207,31 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         guard previous.count + added.count <= 48 else {
             throw Issue(motifText("每个工作区最多可放 48 个视频。", "A workspace can contain up to 48 videos."))
         }
-        let imported = try added.map { try Source($0, sample: sample) }
-        return try activate(previous + imported, append: append)
+        return added
+    }
+
+    // Read metadata away from AppKit. The existing workspace remains intact
+    // until every requested source is local, valid and ready to play.
+    func install(_ urls: [URL], append: Bool = false, reply: @escaping Reply) {
+        let previous = append ? sources : []
+        background({ token in
+            let added = try Self.additions(urls, to: previous)
+            var imported = [Source]()
+            for (i, file) in added.enumerated() {
+                try token.check()
+                self.progress(
+                    Double(i) / Double(added.count),
+                    motifText("准备视频 ", "Opening ") + file.lastPathComponent)
+                try Source.prepare(file, token: token)
+                imported.append(try Source(file))
+            }
+            try token.check()
+            return previous + imported
+        }) { result in
+            do { reply(try self.activate(result.get(), append: append), nil) } catch {
+                reply(nil, error.localizedDescription)
+            }
+        }
     }
 
     func activate(_ new: [Source], append: Bool = false) throws -> Obj {
@@ -225,7 +251,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         }
         media.set(new)
         sources = new
-        if !keepIndex { library.worker.async { self.library.films.removeAll() } }
+        if !keepIndex { library.worker.async { self.library.reset() } }
         return ["items": new.map { $0.json }, "step": step]
     }
 
@@ -286,8 +312,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
             let a = body["start"] as? Double, let b = body["end"] as? Double, a >= 0, b > a,
             b <= f.duration + 0.001
         else { throw Issue(motifText("片段范围无效", "Invalid clip range.")) }
+        let phase = (body["phase"] as? [NSNumber])?.map(\.floatValue)
         return Hit(
-            id: id, start: a, end: min(b, f.duration), score: (body["score"] as? NSNumber)?.floatValue ?? 100)
+            id: id, start: a, end: min(b, f.duration), score: (body["score"] as? NSNumber)?.floatValue ?? 100,
+            phase: Hit.validPhase(phase) ? phase : nil,
+            kind: (body["kind"] as? String).flatMap(ReferenceKind.init(rawValue:)))
     }
     func userContentController(
         _ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -360,13 +389,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                     reply(["language": motifText("zh", "en")], nil)
                 case "preferences":
                     let value = body["enabled"] as? Bool
+                    let scenes = body["scenes"] as? Bool
                     let clear = body["clear"] as? Bool == true
                     task(reply) { _ in
                         if let value { self.library.cacheEnabled = value }
+                        if let scenes { self.library.crossSceneEnabled = scenes }
                         if clear { try self.library.clearCache() }
                         return [
                             "enabled": self.library.cacheEnabled, "size": self.library.cacheSize(),
-                            "limit": Library.cacheLimit,
+                            "limit": Library.cacheLimit, "scenes": self.library.crossSceneEnabled,
+                            "actionModel": self.library.hasActions,
                         ]
                     }
                 case "external":
@@ -380,7 +412,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                     else { throw Issue(motifText("无法在浏览器中打开链接。", "Could not open this link in a browser.")) }
                     reply(true, nil)
                 case "demo":
-                    reply(try install([library.root.appendingPathComponent("demo.mp4")], sample: true), nil)
+                    reply(
+                        try activate([Source(library.root.appendingPathComponent("demo.mp4"), sample: true)]),
+                        nil)
                 case "saveProject", "saveProjectAs":
                     guard let state = body["state"] as? Obj else {
                         throw Issue(motifText("请先打开视频。", "Open a video first."))
@@ -394,15 +428,15 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                             reply(false, nil)
                             return
                         }
-                        do { reply(try self.install(urls, append: op == "append"), nil) } catch {
-                            reply(nil, error.localizedDescription)
-                        }
+                        self.install(urls, append: op == "append", reply: reply)
                     }
                 case "search":
                     let ref = try hit(body["ref"] as? Obj)
                     let files = sources
+                    let choice = body["discoverIn"] as? String
                     task(reply) { token in
-                        try self.library.search(files, ref: ref, token: token, progress: self.progress)
+                        try self.library.search(
+                            files, ref: ref, discoverIn: choice, token: token, progress: self.progress)
                     }
                 case "export":
                     let rows = try (body["rows"] as? [Obj] ?? []).map { record in

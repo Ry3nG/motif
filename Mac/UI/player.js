@@ -44,7 +44,7 @@ function updateStills() {
   stillTimer = setTimeout(() => {
     show($('still'), source, moment);
     if (pairing && focus) {
-      const fraction = clamp((moment - focus.start) / (focus.end - focus.start), 0, 1);
+      const fraction = phases.at((moment - focus.start) / (focus.end - focus.start));
       const anchor = compareRef();
       const other = sourceOf(anchor.id);
       show(
@@ -102,21 +102,27 @@ function play() {
     twin.play().catch(() => {});
   }
 }
+const phases = new PhaseTrack($('alignment'), (fraction) => {
+  if (!pairing || !focus) return;
+  pause();
+  seek(Math.min(lastTime(focus, src), focus.start + fraction * (focus.end - focus.start)));
+}, () => {
+  syncTwin(true);
+  updateStills();
+  dirty();
+});
 function syncTwin(force) {
   if (!pairing || !focus) return;
-  const anchor = compareRef(),
-    ratio = (anchor.end - anchor.start) / (focus.end - focus.start);
-  const target =
-    anchor.start +
-    clamp(((mediaReady ? v.currentTime : latest) - focus.start) * ratio, 0, anchor.end - anchor.start);
-  if (force || (!twin.seeking && Math.abs(twin.currentTime - target) > 0.12)) twin.currentTime = target;
-  twin.playbackRate = clamp(speed * ratio, 0.125, 4);
+  const fraction = ((mediaReady ? v.currentTime : latest) - focus.start) / (focus.end - focus.start);
+  phases.sync(twin, fraction, compareRef(), focus, speed, force);
 }
 function setPair(value) {
   pairing = Boolean(value && focus);
-  $('leftPane').hidden = $('exitPair').hidden = !pairing;
+  $('leftPane').hidden = $('exitPair').hidden = $('alignment').hidden = !pairing;
   $('stage').classList.toggle('paired', pairing);
   if (pairing) {
+    const anchor = compareRef();
+    phases.bind(focus.phase, anchor.end - anchor.start);
     const url = sourceOf(compareRef().id).src;
     if (twin.getAttribute('src') !== url) {
       twin.src = url;

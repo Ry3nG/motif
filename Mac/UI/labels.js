@@ -2,6 +2,8 @@
 // Bind only static labels, before user media or names enter the document.
 const applyLanguage = (() => {
   const labels = {
+    自动发现: 'Auto-find',
+    '从当前视频选出参考动作，再在整批素材中查找': 'Pick a reference from this video and search the entire workspace',
     候选: 'Candidates',
     已选: 'Kept',
     选中可见项: 'Select visible',
@@ -67,12 +69,12 @@ const applyLanguage = (() => {
     仅导出时间表: 'Export CSV only',
     'CSV 含文件名、起止时间和相似度': 'File names, time ranges and scores',
     松开以打开这批视频: 'Drop to open these videos',
-    '用一次示范，找出相似动作': 'Find an action by example',
+    '发现动作，对齐比较': 'Find and compare movements',
     关闭: 'Close',
-    '打开或拖入一个或多个视频。在时间轴上从左向右拖动，选取一次完整动作。点击「查找相似动作」，在本批所有视频里搜索。':
-      'Open or drop in one or more videos. Drag across the timeline to select one complete action, then click Find matches to search all videos in this workspace.',
-    '点击片段回放，点右侧双画面图标并排对比。两个画面按片段进度同步。降低相似度门槛可查看更多结果，分数仅供排序。勾选需要的片段再导出。':
-      'Click a match to play it. Use the split-screen button to compare both clips at the same relative point. Lower the minimum score to see more options, then select the clips to export.',
+    '点「自动发现」，从当前视频选出参考动作，再在整批录像中查找。也可以在时间轴上框选一次动作，再点「查找相似动作」。':
+      'Choose Auto-find to pick a repeating movement from this video and look for it across your workspace. Or drag across the timeline and choose Find matches.',
+    '点双画面图标或按 C 比较。拖动曲线同时浏览两段，点「最大偏移」看节奏差异最明显的时刻。点「动作同步」可切换到等比例播放。无法可靠对齐时默认等比例。':
+      'Press C to compare. Drag the curve to scrub both clips. Peak shift jumps to the largest timing difference. Click Action sync for linear playback. Motif uses linear timing if the alignment is uncertain.',
     '从「工作区」追加视频后，再查找一次即可纳入新素材。保存的 .motif 清单含本机路径和选择状态，请保留原视频。若视频移动或改名，打开清单时可重新定位。':
       'Use Workspace to add videos, then search again. A .motif file stores local paths and selections. Keep your original videos. You can relink moved or renamed files when reopening.',
     播放与暂停: 'Play or pause',
@@ -97,6 +99,9 @@ const applyLanguage = (() => {
     '官网 ↗': 'Website ↗',
     '反馈问题 ↗': 'Report an issue ↗',
     '语言 / Language': 'Language',
+    跨场景匹配: 'Match across scenes',
+    '用「自动发现」或整段短片作参考时，可跨场景比较动作。适合每段 1–30 秒、各拍一次的素材。手动框选局部时只匹配该动作细节。':
+      'Use Auto-find or select a whole short take to compare across scenes. Best with 1–30 seconds per file. Mark a smaller range to focus on its visual details.',
     保存本机索引: 'Keep indexes on this Mac',
     '重新打开相同视频时可加快搜索。索引只保存画面特征和校验信息。原视频、工作区与导出文件单独保存。':
       'Reuse visual features and checksums to search reopened videos faster. Clearing this data leaves videos, workspaces and exports intact.',

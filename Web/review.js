@@ -2,7 +2,12 @@
 
 // A search proposes candidates. Only an explicit user action can change the
 // export list. Each chosen range retains its original query after a new search.
-const markOf = ({ id, start, end, score = 100 }) => ({ id, start, end, score });
+const markOf = ({ id, start, end, score = 100, phase, crossScene, kind }) => ({
+  id, start, end, score,
+  ...(phase ? { phase } : {}),
+  ...(crossScene ? { crossScene } : {}),
+  ...(kind ? { kind } : {}),
+});
 const sameRange = (a, b) =>
   a.id === b.id && Math.abs(a.start - b.start) < 0.0005 && Math.abs(a.end - b.end) < 0.0005;
 
@@ -66,6 +71,9 @@ class Selections {
     )
       return false;
     if (sameRange(item.range, range)) return true;
+    // An adjusted cut no longer spans the original phase curve.
+    if (item.original.phase && sameRange(item.original, range)) range.phase = item.original.phase;
+    else delete range.phase;
     this.remember(context);
     this.items = this.items.map((p) => (p === item ? { ...p, range } : p));
     return true;

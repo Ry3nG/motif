@@ -404,6 +404,17 @@
           margin-top: 5px;
         }
       }
+      /* @phase-style */
+      #alignment {
+        margin-top: 0;
+        min-width: 0;
+        flex: 1;
+      }
+      #alignment input { height: 100%; margin: 0; }
+      @media (max-width: 740px) {
+        #alignment { order: -1; flex-basis: 100%; }
+        .transport { flex-wrap: wrap; }
+      }
     </style>
   </head>
   <body>
@@ -450,6 +461,7 @@
         <div class="time">
           <span id="at">0:00.0</span><span class="sub">/</span><span class="sub" id="duration">0:00.0</span>
         </div>
+        <div id="alignment" hidden></div>
         <input aria-label="Playhead / 进度" id="scrub" type="range" min="0" max="1000" step="1" value="0" />
         <button id="speed">1×</button><button id="mute"></button>
       </div>
@@ -492,12 +504,15 @@
         >Push</a
       >
     </details>
+    <script>
+      // @phase-player
+    </script>
     <script id="manifest" type="application/json">
       __MOTIF_CLIPS__
     </script>
     <script>
       'use strict';
-      const { durations, demo, chinese, posters = [] } = JSON.parse(document.querySelector('#manifest').textContent);
+      const { durations, demo, chinese, posters = [], timing = [] } = JSON.parse(document.querySelector('#manifest').textContent);
       const $ = (id) => document.getElementById(id),
         v = $('main'),
         w = $('twin');
@@ -513,6 +528,30 @@
         autoplay = false,
         raf;
       const tr = (en, cn) => (zh ? cn : en);
+      const phase = new PhaseTrack($('alignment'), (fraction) => {
+        pause();
+        const d = v.duration || durations[i] / 1000;
+        v.currentTime = Math.min(d - .002, fraction * d);
+        sync(true);
+        paint();
+      }, () => sync(true));
+
+      // Compose right → common reference → left. Group numbers are
+      // local to this export. A one-element row has linear timing.
+      function correspondence(right, left) {
+        if (!right?.length || right[0] !== left?.[0] || (right.length === 1 && left.length === 1)) return null;
+        const curve = (row) => row.length === 1
+          ? Array.from({length: 33}, (_, i) => i / 32)
+          : row.slice(1).map((n) => n / 10000);
+        const y = curve(left);
+        let j = 1;
+        const points = curve(right).map((value) => {
+          while (j < y.length - 1 && y[j] < value) j++;
+          const t = (value - y[j - 1]) / (y[j] - y[j - 1] || 1);
+          return (j - 1 + t) / (y.length - 1);
+        });
+        return points.some((p, k) => Math.abs(p - k / (points.length - 1)) > .01) ? points : null;
+      }
       function clock(sec) {
         const x = Math.round(Math.max(0, sec) * 10);
         return Math.floor(x / 600) + ':' + String(Math.floor(x / 10) % 60).padStart(2, '0') + '.' + (x % 10);
@@ -523,6 +562,13 @@
       }
       function words() {
         document.documentElement.lang = zh ? 'zh-CN' : 'en';
+        const map = pin >= 0 && correspondence(timing[i], timing[pin]);
+        $('alignment').hidden = !map;
+        $('scrub').hidden = !!map;
+        if (map) {
+          phase.bind(map, durations[pin] / 1000);
+          phase.slider.disabled = phase.peak.disabled = !(v.duration && w.duration);
+        }
         $('title').textContent =
           pin < 0 ? tr('Clip ', '片段 ') + pad(i + 1) : pad(pin + 1) + '   /   ' + pad(i + 1);
         $('label').textContent = name(i);
@@ -558,6 +604,12 @@
       }
       function sync(force = false) {
         if (pin < 0 || !w.duration || !v.duration) return;
+        if (!$('alignment').hidden) {
+          phase.slider.disabled = phase.peak.disabled = false;
+          phase.sync(w, v.currentTime / v.duration, {start: 0, end: w.duration}, {start: 0, end: v.duration}, speed, force);
+          if (!v.paused && w.paused && !w.ended) w.play().catch(() => {});
+          return;
+        }
         const target = Math.min(w.duration, (v.currentTime / v.duration) * w.duration),
           r = (w.duration / v.duration) * speed;
         if (r >= 0.25 && r <= 4) {
@@ -744,8 +796,8 @@
           paint();
         }
       };
-      v.onwaiting = () => { if (!v.paused) $('loading').hidden = false; };
-      v.onplaying = () => { $('loading').hidden = true; };
+      v.onwaiting = () => { if (!v.paused) { $('loading').hidden = false; w.pause(); } };
+      v.onplaying = () => { $('loading').hidden = true; sync(true); };
       // Seeking a cached clip can briefly take it back to the metadata-only state.
       w.oncanplay = w.onseeked = () => {
         if (waitingForReference && pin >= 0 && w.readyState >= 2) play();
@@ -756,8 +808,9 @@
         w.pause();
         paint();
       };
+      v.onseeked = () => sync(true);
       v.ontimeupdate = paint;
-      v.onloadedmetadata = paint;
+      v.onloadedmetadata = () => { paint(); sync(true); };
       w.onloadedmetadata = () => sync(true);
       v.onerror = failure;
       w.onerror = () => {

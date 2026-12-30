@@ -43,6 +43,10 @@ function reviewControls() {
         : s?.hits
           ? tr('No pending candidates', '没有待复核的候选')
           : tr('Reference changed', '参考选区已更改');
+  $('pair').hidden = !(h || (picks ? s.kept.items.length : visible().length));
+  $('pair').disabled = !!loading || !!searching;
+  $('pair').textContent = comparing ? tr('Exit', '退出对比') : tr('Compare', '对比');
+  $('pair').setAttribute('aria-pressed', String(comparing));
   $('keep').hidden = !h;
   $('skip').hidden = !h || picks;
   $('next').hidden = !!h || (!picks && !pending.length && !s?.kept.items.length && !alternative());
@@ -76,6 +80,7 @@ function reviewControls() {
   $('csv').disabled = blocked || !visible().length;
 }
 function clearPreview() {
+  stopComparison();
   clip.selected = null;
   clip.stop = Infinity;
   v.pause();
@@ -128,6 +133,7 @@ function decide(action) {
   const original = clip.hits?.indexOf(h) ?? -1;
   if (!clip.kept.decide(h, action, clip, h)) return;
   rememberSkip(h);
+  const paired = comparing;
   clearPreview();
   render();
   if (isKeptView() || action === 'clear') return;
@@ -135,7 +141,10 @@ function decide(action) {
   const next = low
     ? alternative()
     : todo.find((row) => clip.hits.indexOf(row) > original) || todo[0];
-  if (next) selectClip(next);
+  if (next) {
+    comparing = paired;
+    selectClip(next);
+  }
 }
 function undoReview() {
   if (!clip || loading || searching) return;
@@ -228,7 +237,7 @@ function render() {
           '预览候选后点击「保留」，片段将列在这里。',
         )
       : clip.hits === null
-        ? tr('Mark one action, then choose Find repeats.', '框选一次动作，再点击「查找相似动作」。')
+        ? tr('Choose Auto-find or mark one action and search.', '点「自动发现」，或框选一次动作再查找。')
         : tr(
             'No candidates at this score. Lower the minimum or adjust the reference.',
             '门槛内没有候选。可调低门槛或更换参考动作。',

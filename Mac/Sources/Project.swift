@@ -35,6 +35,9 @@ struct Project: Codable {
         let start, end: Double
         let score: Int
         let skipped: Bool?
+        var phase: [Float]? = nil
+        var crossScene: Bool? = nil
+        var kind: ReferenceKind? = nil
     }
     struct Pick: Codable {
         var range: Mark
@@ -51,11 +54,12 @@ struct Project: Codable {
         let time, zoom, origin, speed: Double
         let focus: Int?
         let pairing, loop: Bool
+        var phaseSync: Bool? = nil
     }
     let version: Int
     let files: [Item]
     let state: State
-    static let sizeLimit = 1_048_576
+    static let sizeLimit = 4_194_304
     static let movieTypes = ["mp4", "m4v", "mov"]
 
     private static func validPath(_ path: String) -> Bool {
@@ -90,11 +94,35 @@ struct Project: Codable {
         return true
     }
 
-    private static func openLocal(_ url: URL) throws -> (FileHandle, stat) {
-        guard url.isFileURL, (url.host ?? "").isEmpty, localPath(url.path) else {
+    // Foundation can shorten /private/tmp and /private/var even after calling
+    // resolvingSymlinksInPath. Expand just the two macOS aliases lexically.
+    private static func diskPath(_ url: URL) throws -> String {
+        let path = url.path
+        let disk = path.hasPrefix("/tmp/") || path.hasPrefix("/var/") ? "/private" + path : path
+        guard url.isFileURL, (url.host ?? "").isEmpty, localPath(disk) else {
             throw Issue(motifText("工作区仅支持本机磁盘上的文件。", "Workspaces support local files only."))
         }
-        let fd = Darwin.open(url.path, O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK)
+        return disk
+    }
+
+    private static func openLocal(_ url: URL, prepare: Cancellation? = nil) throws -> (FileHandle, stat) {
+        let path = try diskPath(url)
+        let flags = O_NOFOLLOW_ANY | O_CLOEXEC | O_NONBLOCK
+        if let prepare {
+            // Inspect metadata without following links or reading media. Only
+            // a confirmed local placeholder can request an iCloud transfer.
+            let probe = Darwin.open(path, O_EVTONLY | flags)
+            if probe >= 0 {
+                defer { close(probe) }
+                var info = stat()
+                if fstat(probe, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+                    info.st_flags & UInt32(SF_DATALESS) != 0
+                {
+                    try Source.prepare(url, token: prepare)
+                }
+            }
+        }
+        let fd = Darwin.open(path, O_RDONLY | flags)
         guard fd >= 0 else {
             throw Issue(
                 motifText(
@@ -129,7 +157,7 @@ struct Project: Codable {
         progress: (Double) -> Void
     ) throws -> (Int64, String) {
         try token.check()
-        let (file, info) = try openLocal(url)
+        let (file, info) = try openLocal(url, prepare: token)
         defer { try? file.close() }
         guard info.st_size > 0, expectedSize == nil || info.st_size == expectedSize else {
             throw Issue(motifText("文件大小与保存时不同。", "The file size has changed since you saved the workspace."))
@@ -161,9 +189,16 @@ struct Project: Codable {
         to url: URL, sources: [Source], payload: [String: Any],
         previous: Saved? = nil, token: Cancellation, progress: (Double) -> Void
     ) throws -> Saved {
-        guard url.isFileURL, (url.host ?? "").isEmpty, url.pathExtension.lowercased() == "motif",
-            localPath(url.path), !sources.isEmpty
+        let path = try diskPath(url)
+        guard url.pathExtension.lowercased() == "motif", !sources.isEmpty
         else { throw Issue(motifText("请选择本机上的 .motif 文件。", "Choose a local .motif file.")) }
+        let parent = Darwin.open(
+            (path as NSString).deletingLastPathComponent,
+            O_EVTONLY | O_DIRECTORY | O_NOFOLLOW_ANY | O_CLOEXEC)
+        guard parent >= 0 else {
+            throw Issue(motifText("请选择本机上的普通目录。", "Choose a local folder without symbolic links."))
+        }
+        close(parent)
         let data = try JSONSerialization.data(withJSONObject: payload)
         let state = try JSONDecoder().decode(State.self, from: data)
         var items = [Item]()
@@ -227,7 +262,7 @@ struct Project: Codable {
         guard info.st_size <= sizeLimit, let bytes = try file.read(upToCount: sizeLimit + 1),
             bytes.count == Int(info.st_size)
         else {
-            throw Issue(motifText("工作区为空、已更改或超过 1 MB。", "The workspace is empty, changed, or exceeds 1 MB."))
+            throw Issue(motifText("工作区为空、已更改或超过 4 MB。", "The workspace is empty, changed, or exceeds 4 MB."))
         }
         return bytes
     }
@@ -250,8 +285,8 @@ struct Project: Codable {
         else {
             throw Issue(
                 motifText(
-                    "工作区格式无效、版本不兼容，或清单超过 1 MB。",
-                    "Invalid workspace, unsupported version or file larger than 1 MB."))
+                    "工作区格式无效、版本不兼容，或清单超过 4 MB。",
+                    "Invalid workspace, unsupported version or file larger than 4 MB."))
         }
         return Document(url: url, bytes: data, project: doc)
     }
@@ -268,7 +303,7 @@ struct Project: Codable {
         else { return false }
         func valid(_ mark: Mark) -> Bool {
             ids.contains(mark.id) && mark.start >= 0 && mark.start < mark.end
-                && mark.end <= 36000.001 && (0...100).contains(mark.score)
+                && mark.end <= 36000.001 && (0...100).contains(mark.score) && Hit.validPhase(mark.phase)
         }
         return valid(s.ref) && rows.allSatisfy(valid)
             && s.picks.allSatisfy { pick in

@@ -28,12 +28,8 @@ static const double scales[] = {.42, .50,  .56,  .62,  .70,  .78,  .86,  .93,
                                 1,   1.08, 1.17, 1.28, 1.40, 1.55, 1.70, 1.9};
 enum { Scales = sizeof(scales) / sizeof(*scales) };
 
-static float unit(float x) {
-    return fminf(1, fmaxf(0, x));
-}
-static int smaller(int a, int b) {
-    return a < b ? a : b;
-}
+static float unit(float x) { return fminf(1, fmaxf(0, x)); }
+static int smaller(int a, int b) { return a < b ? a : b; }
 
 static float dot(const float *x, const float *y, int length) {
 #ifdef __APPLE__
@@ -55,7 +51,7 @@ static float dot(const float *x, const float *y, int length) {
 #endif
 }
 
-static void compare(const float *x, int rows, const float *y, int cols, int width, float *out) {
+void motif_compare(const float *x, int rows, const float *y, int cols, int width, float *out) {
 #ifdef __APPLE__
     cblas_sgemm(CblasRowMajor, CblasNoTrans, CblasTrans, rows, cols, width, 1, x, width, y, width, 0, out,
                 cols);
@@ -69,12 +65,8 @@ static void compare(const float *x, int rows, const float *y, int cols, int widt
 typedef struct {
     float x, y;
 } Vec;
-static float length2(Vec v) {
-    return v.x * v.x + v.y * v.y;
-}
-static float inner(Vec a, Vec b) {
-    return a.x * b.x + a.y * b.y;
-}
+static float length2(Vec v) { return v.x * v.x + v.y * v.y; }
+static float inner(Vec a, Vec b) { return a.x * b.x + a.y * b.y; }
 
 // Integrate motion once. A window of any duration can then sample it at constant cost.
 typedef struct {
@@ -83,7 +75,8 @@ typedef struct {
 
 static Integral *integrate(const float *data, int count) {
     Integral *path = calloc(count, sizeof(*path));
-    if (!path) return NULL;
+    if (!path)
+        return NULL;
     for (int i = 1; i < count; i++) {
         const float *a = data + (i - 1) * Width, *b = a + Width;
         float x = 0, y = 0, vx = 0, vy = 0, energy = 0;
@@ -119,14 +112,14 @@ typedef struct {
 } Tap;
 
 static Tap tap(double time, int n) {
-    if (time <= 0) return (Tap){0, 0, 0};
-    if (time >= n - 1) return (Tap){n - 1, n - 1, 0};
+    if (time <= 0)
+        return (Tap){0, 0, 0};
+    if (time >= n - 1)
+        return (Tap){n - 1, n - 1, 0};
     return (Tap){(int)time, (int)time + 1, (float)(time - (int)time)};
 }
 
-static int nearest(Tap t) {
-    return t.f >= .499999f ? t.hi : t.lo;
-}
+static int nearest(Tap t) { return t.f >= .499999f ? t.hi : t.lo; }
 
 static Integral readPath(const Integral *data, Tap t) {
     Integral a = data[t.lo], b = data[t.hi];
@@ -153,7 +146,8 @@ static void sample(Window *w, const Integral *path, int n, double start, double 
         Integral cur = readPath(path, tap(next, n));
         w->position[i] = (Vec){cur.x - prev.x, cur.y - prev.y};
         w->velocity[i] = (Vec){cur.dx - prev.dx, cur.dy - prev.dy};
-        if (i == Pad - 1) first = cur;
+        if (i == Pad - 1)
+            first = cur;
         if (i == Pad + Core - 1) {
             double extent = fmin(n - 1, next) - fmax(0, start - .5);
             w->spread =
@@ -173,7 +167,8 @@ typedef struct {
 } Tail;
 
 static void include(Tail *top, float x) {
-    if (x <= top->values[0]) return;
+    if (x <= top->values[0])
+        return;
     int j = 0;
     while (j < 7 && top->values[j + 1] < x) {
         top->values[j] = top->values[j + 1];
@@ -195,7 +190,7 @@ typedef struct {
 } Coverage;
 
 static void nearestTiles(const float *example, const float *frames, int n, Coverage *out, float *scratch) {
-    compare(example, Objects, frames, n * Tiles, D, scratch);
+    motif_compare(example, Objects, frames, n * Tiles, D, scratch);
     for (int j = 0; j < n; j++) {
         float inverse[Tiles];
         for (int k = 0; k < Tiles; k++)
@@ -204,8 +199,10 @@ static void nearestTiles(const float *example, const float *frames, int n, Cover
             const float *row = scratch + (i * n + j) * Tiles;
             float best = -1;
             for (int k = 0; k < Tiles; k++) {
-                if (row[k] > best) best = row[k];
-                if (row[k] > inverse[k]) inverse[k] = row[k];
+                if (row[k] > best)
+                    best = row[k];
+                if (row[k] > inverse[k])
+                    inverse[k] = row[k];
             }
             out[j].distance[i] = 1 - best;
         }
@@ -244,6 +241,7 @@ typedef struct {
     float distance[Phases][Phases];
     float directional;
     const float *reference;
+    int count;
     float tolerance[Objects];
 } Template;
 
@@ -253,9 +251,12 @@ static inline float separation(const float *a, const float *b) {
 
 // A scale uses just a few temporal offsets. Never materialize the full n-by-n matrix.
 static inline float frameDistance(Timeline *t, int a, int b) {
-    if (a == b) return 0;
-    if (!a) return t->first[b];
-    if (b == t->count - 1) return t->last[a];
+    if (a == b)
+        return 0;
+    if (!a)
+        return t->first[b];
+    if (b == t->count - 1)
+        return t->last[a];
     int lag = b - a;
     float *row = t->byLag[lag];
     if (!row) {
@@ -307,7 +308,8 @@ static int prepare(Template *q, Timeline *t, const float *reference, int count, 
                    int (*cancel)(void *), void *context) {
     int n = t->count;
     Integral *path = integrate(reference, count);
-    if (!path) return -1;
+    if (!path)
+        return -1;
     sample(&q->w, path, count, start, length);
     free(path);
     t->path = integrate(t->video, n);
@@ -316,21 +318,23 @@ static int prepare(Template *q, Timeline *t, const float *reference, int count, 
     t->byLag = calloc(n, sizeof(float *));
     t->first = malloc(n * sizeof(float));
     t->last = malloc(n * sizeof(float));
-    if (!t->path || !t->similarity || !t->objects || !t->byLag || !t->first || !t->last) return -1;
+    if (!t->path || !t->similarity || !t->objects || !t->byLag || !t->first || !t->last)
+        return -1;
     for (int i = 0; i < n; i++) {
         const float *p = t->video + i * Width;
         t->first[i] = separation(t->video, p);
         t->last[i] = separation(p, t->video + (n - 1) * Width);
     }
     float *frames = malloc(Phases * Width * sizeof(float));
-    if (!frames) return -1;
+    if (!frames)
+        return -1;
     for (int i = 0; i < Phases; i++) {
         Tap a = q->w.taps[i];
         const float *x = reference + a.lo * Width, *y = reference + a.hi * Width;
         for (int k = 0; k < Width; k++)
             frames[i * Width + k] = x[k] + a.f * (y[k] - x[k]);
     }
-    compare(frames, Phases, t->video, n, Width, t->similarity);
+    motif_compare(frames, Phases, t->video, n, Width, t->similarity);
     for (int i = 0; i < Phases * n; i++)
         t->similarity[i] /= Tiles;
     for (int i = 0; i < Phases; i++)
@@ -449,7 +453,7 @@ static void evaluate(Timeline *t, const Window *w, const Template *q, int pad, A
 // Candidate offsets use integer half-frame units. Reported ranges use frame units.
 typedef struct {
     int start, length;
-    float score, opposite;
+    float score, opposite, axis;
 } Candidate;
 typedef struct {
     float forward, reverse;
@@ -474,10 +478,11 @@ static float opposite(const Window *a, const Window *b) {
 
 // Calibrate evidence from appearance and motion on a common ranking scale.
 // The reverse direction uses the same features and weights.
-static Peak score(const Template *q, Timeline *t, const Window *w, float speed) {
+static Peak score(const Template *q, Timeline *t, const Window *w, float speed, float *axis) {
     Agreement body[2], scene[2];
     evaluate(t, w, q, 0, body);
     evaluate(t, w, q, Pad, scene);
+    *axis = body[0].angle;
     float coverage = appearance(t->objects, w);
     float amplitude = 2 * sqrtf(body[0].queryEnergy * body[0].videoEnergy) /
                       fmaxf(.0001f, body[0].queryEnergy + body[0].videoEnergy);
@@ -494,10 +499,10 @@ static Peak score(const Template *q, Timeline *t, const Window *w, float speed) 
         }
         dist = fmaxf(0, dist / Core);
         // Neighboring actions may differ, so a strong match inside the selection can stand alone.
-        float context = 10 * c.angle + 20 * z.angle + 10 * c.shape + 20 * z.shape + 15 * z.position +
-                        5 * z.direction - 3;
-        float action = 20 * c.angle + 10 * z.angle + 15 * c.shape + 5 * z.shape + 20 * c.direction +
-                       5 * z.direction - 8;
+        float context =
+            10 * c.angle + 20 * z.angle + 10 * c.shape + 20 * z.shape + 15 * z.position + 5 * z.direction - 3;
+        float action =
+            20 * c.angle + 10 * z.angle + 15 * c.shape + 5 * z.shape + 20 * c.direction + 5 * z.direction - 8;
         float evidence = .65f * fmaxf(c.angle, z.angle) + .35f * fmaxf(c.direction, z.direction);
         value[r] = base - 16 * unit(1 - 5 * evidence) + fmaxf(context, action) + 22 * expf(-6 * dist) -
                    20 * unit((dist / totalChange - 1.02f) / .85f);
@@ -511,15 +516,18 @@ static float overlap(float a, float b, float x, float y) {
 
 static int order(const void *a, const void *b) {
     const Candidate *x = a, *y = b;
-    if (x->score != y->score) return x->score > y->score ? -1 : 1;
-    if (x->length != y->length) return x->length - y->length;
+    if (x->score != y->score)
+        return x->score > y->score ? -1 : 1;
+    if (x->length != y->length)
+        return x->length - y->length;
     return x->start - y->start;
 }
 
 // Sliding maxima for both temporal directions. Each center enters and leaves each queue once.
 static int neighbors(const Peak *peaks, Peak *out, int size, int radius) {
     int *queue = malloc(size * sizeof(int));
-    if (!queue) return -1;
+    if (!queue)
+        return -1;
     for (int r = 0; r < 2; r++) {
         int head = 0, end = 0, right = 0;
         for (int i = 0; i < size; i++) {
@@ -529,7 +537,8 @@ static int neighbors(const Peak *peaks, Peak *out, int size, int radius) {
                 float v = r ? peaks[right].reverse : peaks[right].forward;
                 while (head < end) {
                     Peak last = peaks[queue[end - 1]];
-                    if ((r ? last.reverse : last.forward) > v) break;
+                    if ((r ? last.reverse : last.forward) > v)
+                        break;
                     end--;
                 }
                 queue[end++] = right++;
@@ -583,11 +592,14 @@ static MotifMatch refine(const Timeline *t, Candidate best, const Candidate *all
         for (int j = begin > 0 ? begin : 0; j < ranges[i].count; j++) {
             Candidate c = row[j];
             double x = c.start * .5;
-            if (x >= b) break;
-            if (c.score <= best.score - 16) continue;
+            if (x >= b)
+                break;
+            if (c.score <= best.score - 16)
+                continue;
             double y = fmin(duration, x + c.length * .5);
             double iou = (fmin(b, y) - fmax(a, x)) / (fmax(b, y) - fmin(a, x));
-            if (iou < .45) continue;
+            if (iou < .45)
+                continue;
             double w = iou * exp(fmin(1, (c.score - best.score) / 4));
             sum += w;
             left += w * x;
@@ -614,13 +626,13 @@ static void recurrence(Peak *centers, const Peak *rivals, int size, double lengt
     for (int i = 0; i < size; i++) {
         float v = centers[i].forward;
         int inExample = same && i >= 4 * from && i <= 4 * to;
-        centers[i].forward =
-            (!inExample && v >= 54.5f && v - direction * competition(v, rivals[i]) >= 54.5f);
+        centers[i].forward = (!inExample && v >= 54.5f && v - direction * competition(v, rivals[i]) >= 54.5f);
     }
     int radius = (int)(24 * length), first = 0, last = -1, scan = 0;
     for (int i = 0; i < size; i++) {
         while (scan < size && scan <= i + radius) {
-            if (centers[scan].forward) last = scan;
+            if (centers[scan].forward)
+                last = scan;
             scan++;
         }
         while (first <= last && (first < i - radius || !centers[first].forward))
@@ -649,7 +661,8 @@ static void alignTransition(const Template *q, const Timeline *t, MotifMatch *cl
     enum { count = Core + 2 };
     const int left = checkpoints[0], right = checkpoints[3];
     float duration = clip->end - clip->start, span = q->distance[left][right];
-    if (q->directional < .4f || span < 0.095f || duration < 8) return;
+    if (q->directional < .4f || span < 0.095f || duration < 8)
+        return;
     float a[count], b[count];
     for (int i = 0; i < count; i++) {
         int j = Pad - 1 + i;
@@ -659,7 +672,8 @@ static void alignTransition(const Template *q, const Timeline *t, MotifMatch *cl
     }
     float amplitude = a[count - 1] + a[count - 2] - a[0] - a[1];
     float strength = b[count - 1] + b[count - 2] - b[0] - b[1];
-    if (amplitude < 3 * span || strength < .25 * span || strength > amplitude * .8f) return;
+    if (amplitude < 3 * span || strength < .25 * span || strength > amplitude * .8f)
+        return;
     float shift = centerOfChange(b, count) - centerOfChange(a, count);
     float trim = fminf(0.27f, fmaxf(0, 3.0f * (fabsf(shift) - 0.035f)));
     if (shift > 0)
@@ -737,12 +751,114 @@ static float absent(const Template *q, const Timeline *t, MotifMatch h) {
 
 static int byScore(const void *x, const void *y) {
     const MotifMatch *a = x, *b = y;
-    if (a->score != b->score) return a->score > b->score ? -1 : 1;
+    if (a->score != b->score)
+        return a->score > b->score ? -1 : 1;
     return a->start < b->start ? -1 : (a->start > b->start ? 1 : 0);
 }
 
-static int search(const Template *q, Timeline *t, double from, double to, double duration, int same,
+// A continuous run provides evidence that a single isolated similarity
+// score cannot. Check agreement between consecutive phase peaks first.
+static int chronological(const void *x, const void *y) {
+    const Candidate *a = x, *b = y;
+    return a->start - b->start;
+}
+static int adjacent(const Candidate *a, const Candidate *b) {
+    float shortSpan = fminf(a->length, b->length), longSpan = fmaxf(a->length, b->length);
+    float delta = (2.f * (b->start - a->start) + b->length - a->length) / (a->length + b->length);
+    return delta > .70f && delta < 1.45f && longSpan < 1.78f * shortSpan;
+}
+static int reinforce(const Candidate *all, const Range *ranges, int levels, Candidate *work, double from,
+                     double to, double duration, MotifMatch *matches, int count, int capacity) {
+    const float cutoff = .14f;
+    int peaks = 0;
+    for (int i = 0; i < levels; ++i) {
+        const Candidate *row = all + ranges[i].first;
+        for (int j = 0; j < ranges[i].count; ++j) {
+            Candidate c = row[j];
+            if (c.axis < cutoff || (j > 0 && c.axis < row[j - 1].axis) ||
+                (j + 1 < ranges[i].count && c.axis <= row[j + 1].axis))
+                continue;
+            float a = .5f * c.start, b = fmin(duration, a + .5 * c.length);
+            if (overlap(a, b, from, to) > .13f)
+                continue;
+            c.score = c.axis;
+            work[peaks++] = c;
+        }
+    }
+    if (peaks < 3)
+        return count;
+    qsort(work, peaks, sizeof(Candidate), order);
+    int n = 0;
+    for (int j = 0; j < peaks && n < capacity; ++j) {
+        Candidate c = work[j];
+        int independent = 1;
+        for (int k = 0; k < n; ++k) {
+            Candidate prev = work[k];
+            if (overlap(c.start, c.start + c.length, prev.start, prev.start + prev.length) > .20f) {
+                independent = 0;
+                break;
+            }
+        }
+        if (independent)
+            work[n++] = c;
+    }
+    int high = 0;
+    for (int i = 0; i < count; ++i)
+        high += matches[i].score >= 54.5f;
+    // Reconsider only when a substantial part of the run is unexplained.
+    if (n < 3 || n * 4 < high * 5)
+        return count;
+    work[n++] = (Candidate){(int)lround(from * 2), (int)lround((to - from) * 2), 0, 0, 1};
+    qsort(work, n, sizeof(Candidate), chronological);
+    int links = 0, streak = 0, longest = 0;
+    for (int i = 1; i < n; ++i) {
+        if (adjacent(work + i - 1, work + i)) {
+            ++links;
+            ++streak;
+            if (streak > longest)
+                longest = streak;
+        } else
+            streak = 0;
+    }
+    if (links * 2 < n - 1 || longest < 2)
+        return count;
+    for (int i = 0; i < n; ++i) {
+        Candidate c = work[i];
+        if (!c.score)
+            continue;
+        int neighbors =
+            (i > 0 && adjacent(work + i - 1, work + i)) + (i + 1 < n && adjacent(work + i, work + i + 1));
+        if (!neighbors || (neighbors == 1 && c.axis < .22f))
+            continue;
+        float a = c.start * .5f, b = fmin(duration, a + c.length * .5f);
+        if (a < from)
+            b = fmin(b, from);
+        else
+            a = fmax(a, to);
+        if (b - a < .5f)
+            continue;
+        int repeat = 0;
+        for (int j = 0; j < count; ++j)
+            if (matches[j].score >= 54.5f && overlap(a, b, matches[j].start, matches[j].end) > .20f)
+                repeat = 1;
+        if (repeat)
+            continue;
+        int written = 0;
+        for (int j = 0; j < count; ++j) {
+            if (overlap(a, b, matches[j].start, matches[j].end) <= .20f)
+                matches[written++] = matches[j];
+        }
+        count = written;
+        float confidence = fminf(95, 55 + (c.axis - cutoff) * 40);
+        if (count < capacity)
+            matches[count++] = (MotifMatch){a, b, confidence};
+    }
+    return count;
+}
+
+static int search(const Template *q, Timeline *t, double from, double to, double duration, int mode,
                   MotifMatch *matches, int capacity, int (*cancel)(void *), void *context) {
+    const int same = mode == MotifWithinFile || mode == MotifCheckProposal;
     double base = to - from;
     // Half-frame steps reduce phase error for short, fast actions.
     int stride = base < 13 ? 1 : 2, n = t->count, total = 0, levels = 0, previous = 0;
@@ -750,20 +866,24 @@ static int search(const Template *q, Timeline *t, double from, double to, double
     int lengths[Scales];
     for (int i = 0; i < Scales; i++) {
         int length = stride * (int)floor(.5 + base * scales[i] * 2 / stride);
-        if (length < 5) length = stride == 1 ? 5 : 6;
-        if (length == previous || length > 2 * n) continue;
+        if (length < 5)
+            length = stride == 1 ? 5 : 6;
+        if (length == previous || length > 2 * n)
+            continue;
         previous = length;
         int count = (2 * n - length) / stride + 1;
         lengths[levels] = length;
         ranges[levels++] = (Range){total, count};
         total += count;
     }
-    if (!total) return 0;
+    if (!total)
+        return 0;
     int size = 4 * n + 1, result = -1;
-    Candidate *all = malloc(total * sizeof(Candidate)), *peaks = malloc(total * sizeof(Candidate));
+    Candidate *all = malloc(total * sizeof(Candidate)), *peaks = malloc((total + 1) * sizeof(Candidate));
     Peak *centers = malloc(size * sizeof(Peak)), *rivals = malloc(size * sizeof(Peak));
     float *weight = malloc(size * sizeof(float));
-    if (!all || !peaks || !centers || !rivals || !weight) goto done;
+    if (!all || !peaks || !centers || !rivals || !weight)
+        goto done;
     for (int i = 0; i < size; i++)
         centers[i] = (Peak){-INFINITY, -INFINITY};
     for (int i = 0; i < levels; i++) {
@@ -777,15 +897,18 @@ static int search(const Template *q, Timeline *t, double from, double to, double
             int start = j * stride, center = 2 * start + length;
             Window w;
             sample(&w, t->path, n, start * .5, length * .5);
-            Peak p = score(q, t, &w, speed);
-            if (t->failed) goto done;
-            all[ranges[i].first + j] = (Candidate){start, length, p.forward, opposite(&q->w, &w)};
+            float axis;
+            Peak p = score(q, t, &w, speed, &axis);
+            if (t->failed)
+                goto done;
+            all[ranges[i].first + j] = (Candidate){start, length, p.forward, opposite(&q->w, &w), axis};
             centers[center].forward = fmaxf(centers[center].forward, p.forward);
             centers[center].reverse = fmaxf(centers[center].reverse, p.reverse);
         }
     }
     float directional = q->directional;
-    if (neighbors(centers, rivals, size, 2 * (int)floor(2.6 * base + .5)) < 0) goto done;
+    if (neighbors(centers, rivals, size, 2 * (int)floor(2.6 * base + .5)) < 0)
+        goto done;
     recurrence(centers, rivals, size, base, from, to, same, directional, weight);
     for (int i = 0; i < total; i++) {
         Candidate *c = &all[i];
@@ -797,9 +920,12 @@ static int search(const Template *q, Timeline *t, double from, double to, double
         Candidate *row = all + ranges[i].first;
         for (int j = 0; j < ranges[i].count; j++) {
             Candidate c = row[j];
-            if (c.score < .5f) continue;
-            if (j > 0 && c.score < row[j - 1].score) continue;
-            if (j + 1 < ranges[i].count && c.score <= row[j + 1].score) continue;
+            if (c.score < .5f)
+                continue;
+            if (j > 0 && c.score < row[j - 1].score)
+                continue;
+            if (j + 1 < ranges[i].count && c.score <= row[j + 1].score)
+                continue;
             if (same && overlap(c.start * .5, fmin(duration, (c.start + c.length) * .5), from, to) >= .16f)
                 continue;
             peaks[found++] = c;
@@ -818,7 +944,8 @@ static int search(const Template *q, Timeline *t, double from, double to, double
                 break;
             }
         }
-        if (!accept) continue;
+        if (!accept)
+            continue;
         MotifMatch clip = refine(t, c, all, ranges, levels, stride, duration);
         // Refinement can move an endpoint back into the user's example.
         if (same) {
@@ -827,7 +954,8 @@ static int search(const Template *q, Timeline *t, double from, double to, double
             else
                 clip.start = fmax(clip.start, to);
         }
-        if (clip.end - clip.start < .5f) continue;
+        if (clip.end - clip.start < .5f)
+            continue;
         Alignment m = alignMotion(q, t, clip);
         float view = unit((.085f - m.distance) / .045f);
         float local = 41 + 35 * m.motion + 14 * m.agreement;
@@ -839,9 +967,32 @@ static int search(const Template *q, Timeline *t, double from, double to, double
             adjusted -= absent(q, t, clip) * (1 - view);
         }
         clip.score = 100 * unit(adjusted / 100);
-        if (clip.end - clip.start >= .9 * base) alignTransition(q, t, &clip);
+        if (clip.end - clip.start >= .9 * base)
+            alignTransition(q, t, &clip);
         peaks[result] = c;
         matches[result++] = clip;
+    }
+    if (mode == MotifWithinFile && base <= 60 && duration >= base * 3 &&
+        motif_variation(t->video, n, from, to) > .0015f)
+        result = reinforce(all, ranges, levels, peaks, from, to, duration, matches, result, capacity);
+    // A recording dominated by one excursion also has information in its
+    // resting poses. It can corroborate a match when the viewpoint moves.
+    if (mode == MotifCrossFile) {
+        int strong = 0;
+        for (int i = 0; i < result; ++i)
+            strong |= matches[i].score >= 54.5f;
+        if (!strong) {
+            float interval[2];
+            float confidence = motif_link(q->reference, q->count, from, to, t->video, n, duration, interval);
+            if (confidence >= 54.5f) {
+                int kept = 0;
+                for (int j = 0; j < result; ++j)
+                    if (overlap(interval[0], interval[1], matches[j].start, matches[j].end) <= .20f)
+                        matches[kept++] = matches[j];
+                result = smaller(kept, capacity - 1);
+                matches[result++] = (MotifMatch){interval[0], interval[1], confidence};
+            }
+        }
     }
     qsort(matches, result, sizeof(MotifMatch), byScore);
     while (result > 0 && matches[result - 1].score < .5f)
@@ -872,18 +1023,20 @@ float motif_variation(const float *features, int count, double from, double to) 
 }
 
 int motif_find(const float *reference, int count, double from, double to, const float *target, int frames,
-               double duration, int sameVideo, MotifMatch *matches, int capacity, int (*cancel)(void *),
+               double duration, int mode, MotifMatch *matches, int capacity, int (*cancel)(void *),
                void *context) {
     if (!reference || !target || !matches || capacity < 1 || frames < 0 || count < 3 || frames > 20000 ||
         count > 20000 ||
         !(from >= 0 && to <= count + .00001 && to - from >= 2.5 && duration > frames - 1.00001 &&
           duration <= frames + .00001))
         return -1;
-    if (frames < 3) return 0;
+    if (frames < 3)
+        return 0;
     Timeline t = {.video = target, .count = frames};
-    Template q = {.reference = reference};
+    Template q = {.reference = reference, .count = count};
     int status = prepare(&q, &t, reference, count, from, to - from, cancel, context);
-    if (!status) status = search(&q, &t, from, to, duration, sameVideo, matches, capacity, cancel, context);
+    if (!status)
+        status = search(&q, &t, from, to, duration, mode, matches, capacity, cancel, context);
     if (t.byLag)
         for (int i = 0; i < frames; i++)
             free(t.byLag[i]);

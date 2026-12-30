@@ -15,7 +15,8 @@
     <link rel="icon" href="icon.png" />
     <script src="common.js"></script>
     <link rel="stylesheet" href="common.css" />
-    <link rel="stylesheet" href="try.css?v=131" />
+    <link rel="stylesheet" href="try.css?v=20" />
+    <link rel="stylesheet" href="phase.css?v=20" />
   </head>
   <body>
     <main class="wrap">
@@ -69,7 +70,9 @@
       <div id="warning" role="alert" hidden></div>
       <section>
         <article>
-          <div class="screen">
+          <div class="screen" id="screen">
+            <video id="echo" aria-labelledby="echoLabel" muted playsinline preload="auto" hidden></video>
+            <div id="echoLabel" hidden></div>
             <video
               aria-labelledby="label"
               id="movie"
@@ -84,9 +87,11 @@
               <span class="cn">正在打开视频…</span>
             </div>
           </div>
+          <div id="alignment" hidden></div>
           <div id="review" class="line" hidden>
             <span id="reviewStatus" role="status" aria-atomic="true"></span>
             <div class="line decisions">
+              <button id="pair" aria-keyshortcuts="C" aria-pressed="false" hidden></button>
               <button id="next"></button>
               <button id="keep" aria-keyshortcuts="K" hidden></button>
               <button id="skip" aria-keyshortcuts="X" hidden></button>
@@ -131,6 +136,10 @@
               <button class="bdr" id="out">
                 <span class="en">Set end</span>
                 <span class="cn">设终点</span>
+              </button>
+              <button class="bdr" id="discover">
+                <span class="en">Auto-find</span>
+                <span class="cn">自动发现</span>
               </button>
               <button class="btn primary" id="run">
                 <span class="en">Find repeats</span>
@@ -199,11 +208,11 @@
       <div class="hint">
         <p>
           <span class="en">
-            Mark one action with the green handles. Preview each result and keep the ones you want.
-            A high score means the clips look similar. Check the footage to judge success.
+            Choose Auto-find to spot a repeating movement, or mark one with the green handles.
+            Compare two attempts side by side. Keep the clips you want.
           </span>
           <span class="cn">
-            拖动绿色选区或两端把手，框选一次动作。点候选即可回放，再选择保留或跳过。相似分只用于排序，动作是否成功要看原片。
+            点击「自动发现」找出重复动作，也可以用绿色把手框选一次。点「对比」同步看两次动作，再保留需要的片段。
           </span>
         </p>
         <p>
@@ -220,6 +229,10 @@
       </div>
       <footer class="sitefoot">
         <a href="https://ry3ng.github.io/motif/" class="brand">Motif</a>
+        <a href="https://ry3ng.github.io/motif/guide/#offline" data-offline-link>
+          <span class="en">Download offline</span>
+          <span class="cn">下载离线版</span>
+        </a>
         <a href="https://ry3ng.github.io/motif/guide/#credits">
           <span class="en">Credits & licenses</span>
           <span class="cn">素材与许可</span>
@@ -244,8 +257,9 @@
         </button>
       </div>
     </dialog>
-    <script src="review.js"></script>
-    <script src="panel.js?v=131"></script>
-    <script src="studio.js?v=132"></script>
+    <script src="review.js?v=20"></script>
+    <script src="phase.js?v=20"></script>
+    <script src="panel.js?v=20"></script>
+    <script src="studio.js?v=20"></script>
   </body>
 </html>

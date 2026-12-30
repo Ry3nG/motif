@@ -40,6 +40,29 @@ struct Source {
     }
     var mediaURL: String { "motif://media/\(id).\(url.pathExtension.lowercased())" }
 
+    // A placeholder can change its revision as iCloud materializes it.
+    // Capture the revision only after that transfer is complete.
+    static func prepare(_ url: URL, token: Cancellation) throws {
+        var info = stat()
+        func offline() -> Bool {
+            stat(url.path, &info) == 0 && info.st_flags & UInt32(SF_DATALESS) != 0
+        }
+        guard offline() else { return }
+        let manager = FileManager.default
+        let unavailable = Issue(
+            motifText(
+                "「\(url.lastPathComponent)」尚未下载。请在访达中确认下载完成后重试。",
+                "“\(url.lastPathComponent)” isn't local yet. Check the download in Finder, then try again."))
+        guard manager.isUbiquitousItem(at: url) else { throw unavailable }
+        do { try manager.startDownloadingUbiquitousItem(at: url) } catch { throw unavailable }
+        let deadline = ProcessInfo.processInfo.systemUptime + 180
+        while offline() {
+            try token.check()
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw unavailable }
+            Thread.sleep(forTimeInterval: 0.15)
+        }
+    }
+
     init(_ url: URL, sample: Bool = false) throws {
         guard url.isFileURL, let stamp = Self.version(url) else {
             throw Issue(
@@ -173,10 +196,28 @@ final class Cancellation {
     }
 }
 
+// Keep the intent of an automatic reference across a repeat search and a
+// workspace round-trip. Moving its handles creates a new, precise time range.
+enum ReferenceKind: String, Codable { case take, repetition }
+
 struct Hit {
-    let id: String, start: Double, end: Double, score: Float
+    let id: String, start: Double, end: Double
+    var score: Float
+    var phase: [Float]? = nil
+    var crossScene = false
+    var kind: ReferenceKind? = nil
+
+    static func validPhase(_ values: [Float]?) -> Bool {
+        guard let values else { return true }
+        return values.count == 33 && values.first == 0 && values.last == 1
+            && zip(values, values.dropFirst()).allSatisfy { $0.isFinite && $0 <= $1 }
+    }
     var json: [String: Any] {
-        ["id": id, "start": start, "end": end, "score": Int(score.rounded())]
+        var row: [String: Any] = ["id": id, "start": start, "end": end, "score": Int(score.rounded())]
+        if let phase { row["phase"] = phase }
+        if crossScene { row["crossScene"] = true }
+        if let kind { row["kind"] = kind.rawValue }
+        return row
     }
     func overlap(_ other: Hit) -> Double {
         guard id == other.id else { return 0 }
