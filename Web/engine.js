@@ -12,15 +12,49 @@ function unit(x, base, size) {
   for (let k = base; k < base + size; k++) x[k] *= scale;
 }
 
+// Count decoded bytes. Compressed responses may only advertise their wire length.
+async function assets(...paths) {
+  try {
+    const responses = await Promise.all(paths.map((url) => fetch(url)));
+    if (responses.some((r) => !r.ok)) throw Error();
+    const sizes = responses.map((r) =>
+      r.headers?.get('content-encoding') ? 0 : Number(r.headers?.get('content-length')) || 0,
+    );
+    const total = sizes.every(Boolean) ? sizes.reduce((a, b) => a + b) : 0;
+    let loaded = 0, next = 0;
+    function count(chunk, controller) {
+      loaded += chunk.byteLength;
+      if (loaded >= next || loaded === total) {
+        self.postMessage({ loaded, total });
+        next = loaded + 65536;
+      }
+      controller.enqueue(chunk);
+    }
+    return await Promise.all(responses.map((r) => {
+      if (!r.body || typeof TransformStream === 'undefined') return r.arrayBuffer();
+      const stream = r.body.pipeThrough(new TransformStream({ transform: count }));
+      return new Response(stream).arrayBuffer();
+    }));
+  } catch {
+    throw Error('DOWNLOAD');
+  }
+}
+
 async function start() {
   if (session) return;
-  const ort = await import('./ort.wasm.min.mjs');
+  const [ort, [model, runtime]] = await Promise.all([
+    import('./ort.wasm.min.mjs'),
+    assets('./dino.onnx', './ort-wasm-simd-threaded.wasm'),
+  ]);
+  self.postMessage({ initializing: true });
   ort.env.wasm.numThreads = 1;
   ort.env.wasm.wasmPaths = new URL('./', self.location.href).href;
-  session = await ort.InferenceSession.create('./dino.onnx', {
+  ort.env.wasm.wasmBinary = new Uint8Array(runtime);
+  session = await ort.InferenceSession.create(new Uint8Array(model), {
     executionProviders: ['wasm'],
     graphOptimizationLevel: 'all',
   });
+  delete ort.env.wasm.wasmBinary;
   self.Tensor = ort.Tensor;
 }
 async function infer(data) {
@@ -89,9 +123,8 @@ self.onmessage = async ({ data: q }) => {
     let result = true;
     switch (q.type) {
       case 'demo': {
-        const response = await fetch('./' + q.name + '.idx?v=131');
-        if (!response.ok) throw Error('SAMPLE');
-        const packed = new Int8Array(await response.arrayBuffer());
+        const [index] = await assets('./' + q.name + '.idx?v=131');
+        const packed = new Int8Array(index);
         await install({ packed, length: q.n, rate: 6, duration: q.duration });
         break;
       }

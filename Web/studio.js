@@ -31,6 +31,10 @@ const errors = {
     '无法读取视频。请检查文件权限、尝试 H.264 编码的 MP4 或重试样片。',
   ],
   SHORT: ['Select at least half a second.', '请选取至少半秒的动作。'],
+  DOWNLOAD: [
+    'Download interrupted. Check your connection and choose Find repeats to retry.',
+    '下载中断。请检查网络，点击「查找相似动作」重试。',
+  ],
   analysis: [
     'Analysis failed. Try a browser with WebAssembly or the Mac app.',
     '分析未完成，请使用支持 WebAssembly 的浏览器或 Mac 版。',
@@ -49,11 +53,30 @@ function release(s) {
   if (s.url?.startsWith('blob:')) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js?v=131', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=131b', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
-    worker.onmessage = ({ data }) =>
-      data.error ? reject(Error(data.error)) : resolve(data.result);
+    worker.onmessage = ({ data }) => {
+      if (worker !== s.worker || searching?.signal.aborted) return;
+      if (data.loaded !== undefined) {
+        const { loaded, total } = data;
+        const mb = (n) => (n / 1e6).toFixed(1);
+        const amount = mb(loaded) + (total ? ' / ' + mb(total) : '') + ' MB';
+        const sample = type === 'demo';
+        const label = sample
+          ? tr('Loading sample index', '正在加载样片索引')
+          : tr('Loading local analysis tools', '正在加载本机分析工具');
+        status(label, total ? Math.min(1, loaded / total) : undefined);
+        const note = sample
+          ? tr('Search runs on this device.', '检索在本机进行。')
+          : tr('Your video stays in this tab.', '视频留在当前标签页。');
+        $('workInfo').textContent = amount + ' · ' + note;
+      } else if (data.initializing) {
+        status(tr('Starting local analysis…', '正在启动本机分析…'));
+        $('workInfo').textContent = tr('Analysis tools loaded.', '模型和运行库已就绪。');
+      } else if (data.error) reject(Error(data.error));
+      else resolve(data.result);
+    };
     worker.onerror = () => reject(Error('worker'));
     worker.postMessage({ type, ...opts }, transfer);
   }).finally(() => {
@@ -522,7 +545,7 @@ async function find() {
     applyResults(clip, result);
     $('list').scrollTop = 0;
   } catch (e) {
-    if (!signal.aborted) warn(e.message === 'SHORT' ? 'SHORT' : 'analysis');
+    if (!signal.aborted) warn(['SHORT', 'DOWNLOAD'].includes(e.message) ? e.message : 'analysis');
     if (!clip.indexed) {
       clip.worker?.terminate();
       clip.worker = null;
