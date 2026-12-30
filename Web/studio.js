@@ -31,6 +31,10 @@ const errors = {
     '无法读取视频。请检查文件权限、尝试 H.264 编码的 MP4 或重试样片。',
   ],
   SHORT: ['Select at least half a second.', '请选取至少半秒的动作。'],
+  DECODE: [
+    'No video frame was available. Keep this tab in front and try the search again.',
+    '暂时读不到视频画面。请将此标签页放在前台，再试一次。',
+  ],
   DOWNLOAD: [
     'Download interrupted. Check your connection and choose Find repeats to retry.',
     '下载中断。请检查网络，点击「查找相似动作」重试。',
@@ -454,20 +458,73 @@ async function analyze(s, signal) {
     sm = canvas(176, 100),
     strip = canvas(1300, 76);
   const count = Math.ceil(s.duration * s.rate);
+  let reload = true;
+  // Some browsers stop updating decoded pixels in hidden tabs even while seeked still fires.
+  function visibilityChanged() {
+    reload = true;
+  }
+  document.addEventListener('visibilitychange', visibilityChanged);
   try {
-    const ready = mediaEvent(decoder, 'loadeddata', signal);
-    decoder.src = s.url;
-    await ready;
-    const scale = Math.max(176 / decoder.videoWidth, 100 / decoder.videoHeight);
-    const w = scale * decoder.videoWidth,
-      h = scale * decoder.videoHeight;
-    async function seekFrame(i) {
-      const done = mediaEvent(decoder, 'seeked', signal);
-      // Step just inside the target frame to avoid rounding its timestamp into the previous one.
-      decoder.currentTime = Math.min(s.duration - 0.001, i / s.rate + 0.00001);
-      await done;
+    async function loadVisibleVideo() {
+      if (document.hidden) {
+        status(tr('Analysis paused', '分析已暂停'));
+        $('workInfo').textContent = tr('Return to this tab to continue.', '返回此标签页后继续。');
+        await new Promise((resolve, reject) => {
+          const stop = () => reject(signal.reason);
+          signal.addEventListener('abort', stop, { once: true });
+          document.addEventListener('visibilitychange', () => {
+            signal.removeEventListener('abort', stop);
+            resolve();
+          }, { once: true, signal });
+        });
+      }
+      signal.throwIfAborted();
+      reload = false;
+      const loaded = mediaEvent(decoder, 'loadeddata', signal);
+      decoder.src = s.url;
+      await loaded;
     }
-    await seekFrame(0);
+    // Read pixels immediately after seeking. A paused decoder can lose its surface
+    // while the previous frame is still being processed.
+    async function readFrame(i) {
+      // Seek just inside a frame boundary to avoid rounding down to its predecessor.
+      const target = Math.min(s.duration - 0.001, i / s.rate + 0.00001);
+      let retries = 0;
+      while (retries < 3) {
+        signal.throwIfAborted();
+        try {
+          if (reload || document.hidden) await loadVisibleVideo();
+          if (reload) continue;
+          const done = mediaEvent(decoder, 'seeked', signal);
+          decoder.currentTime = target;
+          await done;
+        } catch (error) {
+          if (reload) continue;
+          throw error;
+        }
+        if (reload) continue;
+        ctx.clearRect(0, 0, 224, 224);
+        ctx.drawImage(decoder, 0, 0, 224, 224);
+        const data = ctx.getImageData(0, 0, 224, 224).data;
+        if (!data[3] && !data.some((value, j) => j % 4 === 3 && value)) {
+          retries++;
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          continue;
+        }
+        const scale = Math.max(176 / decoder.videoWidth, 100 / decoder.videoHeight);
+        const w = scale * decoder.videoWidth,
+          h = scale * decoder.videoHeight;
+        sm.drawImage(decoder, (176 - w) / 2, (100 - h) / 2, w, h);
+        s.thumbs[i] = sm.canvas.toDataURL('image/jpeg', 0.76);
+        for (let j = 0; j < 10; j++) {
+          if (i === Math.floor(((j + 0.5) * count) / 10))
+            strip.drawImage(sm.canvas, 130 * j, 0, 130, 76);
+        }
+        return data;
+      }
+      throw Error('DECODE');
+    }
+    let data = await readFrame(0);
     for (let i = 0; i < count; i++) {
       signal.throwIfAborted();
       status(tr('Analyzing on this device', '正在本机分析'), i / count);
@@ -475,18 +532,9 @@ async function analyze(s, signal) {
         'Frame ' + (i + 1) + ' of ' + count + ' · 6 samples per second',
         '正在分析第 ' + (i + 1) + ' / ' + count + ' 帧 · 每秒采样 6 帧',
       );
-      ctx.drawImage(decoder, 0, 0, 224, 224);
-      const data = ctx.getImageData(0, 0, 224, 224).data;
-      sm.drawImage(decoder, (176 - w) / 2, (100 - h) / 2, w, h);
-      s.thumbs[i] = sm.canvas.toDataURL('image/jpeg', 0.76);
-      for (let j = 0; j < 10; j++) {
-        if (i === Math.floor(((j + 0.5) * count) / 10))
-          strip.drawImage(sm.canvas, 130 * j, 0, 130, 76);
-      }
-      // Overlap decoding with inference, with at most one frame in flight.
-      await Promise.all([
+      [, data] = await Promise.all([
         send(s, 'frame', { data }, [data.buffer]),
-        i + 1 < count ? seekFrame(i + 1) : null,
+        i + 1 < count ? readFrame(i + 1) : null,
       ]);
     }
     signal.throwIfAborted();
@@ -501,6 +549,7 @@ async function analyze(s, signal) {
     s.strip = 'url(' + strip.canvas.toDataURL('image/jpeg') + ')';
     $('band').style.backgroundImage = s.strip;
   } finally {
+    document.removeEventListener('visibilitychange', visibilityChanged);
     decoder.removeAttribute('src');
     decoder.load();
   }
@@ -548,8 +597,9 @@ async function find() {
     applyResults(clip, result);
     $('list').scrollTop = 0;
   } catch (e) {
-    if (!signal.aborted) warn(['SHORT', 'DOWNLOAD'].includes(e.message) ? e.message : 'analysis');
+    if (!signal.aborted) warn(['SHORT', 'DOWNLOAD', 'DECODE'].includes(e.message) ? e.message : 'analysis');
     if (!clip.indexed) {
+      searching.abort();
       clip.worker?.terminate();
       clip.worker = null;
       clip.thumbs = [];
