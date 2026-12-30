@@ -51,7 +51,7 @@ async function infer(data) {
 
 async function install(index) {
   if (!kernel) {
-    const response = await fetch('./motion.wasm?v=13');
+    const response = await fetch('./motion.wasm?v=131');
     if (!response.ok) throw Error('Search unavailable');
     const { instance } = await WebAssembly.instantiate(await response.arrayBuffer());
     kernel = instance.exports;
@@ -89,7 +89,7 @@ self.onmessage = async ({ data: q }) => {
     let result = true;
     switch (q.type) {
       case 'demo': {
-        const response = await fetch('./' + q.name + '.idx?v=13');
+        const response = await fetch('./' + q.name + '.idx?v=131');
         if (!response.ok) throw Error('SAMPLE');
         const packed = new Int8Array(await response.arrayBuffer());
         await install({ packed, length: q.n, rate: 6, duration: q.duration });

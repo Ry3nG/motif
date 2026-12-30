@@ -243,6 +243,8 @@ typedef struct {
     Window w;
     float distance[Phases][Phases];
     float directional;
+    const float *reference;
+    float tolerance[Objects];
 } Template;
 
 static inline float separation(const float *a, const float *b) {
@@ -348,14 +350,13 @@ static int prepare(Template *q, Timeline *t, const float *reference, int count, 
         return -1;
     }
     Coverage baseline[4];
-    float tolerance[Objects];
     nearestTiles(frames, frames, 4, baseline, scratch);
     for (int i = 0; i < Objects; i++) {
         float loss = 0;
         for (int j = 0; j < 4; j++)
             loss = fmaxf(loss, baseline[j].distance[i]);
         // Discount appearance changes already present within the example.
-        tolerance[i] = .8f * loss;
+        q->tolerance[i] = .8f * loss;
     }
     int status = 0;
     for (int first = 0; first < n; first += Chunk) {
@@ -368,7 +369,7 @@ static int prepare(Template *q, Timeline *t, const float *reference, int count, 
         nearestTiles(frames, t->video + first * Width, size, out, scratch);
         for (int i = 0; i < size; i++)
             for (int k = 0; k < Objects; k++)
-                out[i].distance[k] -= tolerance[k];
+                out[i].distance[k] -= q->tolerance[k];
     }
     free(scratch);
     free(frames);
@@ -628,6 +629,118 @@ static void recurrence(Peak *centers, const Peak *rivals, int size, double lengt
     }
 }
 
+// Find the most sustained change between the opening and closing poses.
+// Evaluate the time of the change relative to the example, allowing uneven pace.
+static float centerOfChange(const float *p, int count) {
+    float mean = 0;
+    for (int i = 0; i < count; i++)
+        mean += p[i] / count;
+    float sum = 0, total = 0, center = 0;
+    for (int i = 0; i + 1 < count; i++) {
+        sum += mean - p[i];
+        float v = fmaxf(0, sum);
+        float w = v * v * v * v * v;
+        total += w;
+        center += w * (i + 1);
+    }
+    return total > 1.e-7f ? (center / total - 1) / Core : .5f;
+}
+static void alignTransition(const Template *q, const Timeline *t, MotifMatch *clip) {
+    enum { count = Core + 2 };
+    const int left = checkpoints[0], right = checkpoints[3];
+    float duration = clip->end - clip->start, span = q->distance[left][right];
+    if (q->directional < .4f || span < 0.095f || duration < 8) return;
+    float a[count], b[count];
+    for (int i = 0; i < count; i++) {
+        int j = Pad - 1 + i;
+        Tap tt = tap(clip->start + duration * (i - 1 + .5) / Core - .5, t->count);
+        a[i] = q->distance[left][j] - q->distance[right][j];
+        b[i] = similarity(t, right, tt) - similarity(t, left, tt);
+    }
+    float amplitude = a[count - 1] + a[count - 2] - a[0] - a[1];
+    float strength = b[count - 1] + b[count - 2] - b[0] - b[1];
+    if (amplitude < 3 * span || strength < .25 * span || strength > amplitude * .8f) return;
+    float shift = centerOfChange(b, count) - centerOfChange(a, count);
+    float trim = fminf(0.27f, fmaxf(0, 3.0f * (fabsf(shift) - 0.035f)));
+    if (shift > 0)
+        clip->start += trim * duration;
+    else
+        clip->end -= trim * duration;
+}
+// Compare the selected motion in a fixed view after the time boundaries have settled.
+// Per-tile means cancel the static background. Covariance measures whether the
+// same regions move together, even when illumination changes.
+typedef struct {
+    float agreement, motion, distance;
+} Alignment;
+static Alignment alignMotion(const Template *q, const Timeline *t, MotifMatch h) {
+    const float *a[Core], *b[Core];
+    for (int i = 0; i < Core; i++) {
+        double phase = (i + .5) / Core;
+        int x = nearest(q->w.taps[Pad + i]);
+        int y = smaller((int)(h.start + phase * (h.end - h.start)), t->count - 1);
+        a[i] = q->reference + x * Width;
+        b[i] = t->video + y * Width;
+    }
+    float xx = 0, yy = 0, xy = 0, sumX = 0, sumY = 0, dist = 0, amount = 0, both = 0;
+    for (int j = 0; j < Tiles; j++) {
+        float mx[D] = {0}, my[D] = {0}, match = 0;
+        for (int i = 0; i < Core; i++) {
+            const float *x = a[i] + j * D, *y = b[i] + j * D;
+            for (int k = 0; k < D; k++) {
+                mx[k] += x[k];
+                my[k] += y[k];
+                match += x[k] * y[k];
+            }
+        }
+        float u = fmaxf(.001f, 1 - dot(mx, mx, D) / (Core * Core));
+        float v = fmaxf(.001f, 1 - dot(my, my, D) / (Core * Core));
+        float covariance = match / Core - dot(mx, my, D) / (Core * Core);
+        sumX += u;
+        sumY += v;
+        xx += u * u;
+        yy += v * v;
+        xy += u * v;
+        dist += 1 - match / Core;
+        amount += u * (u + v);
+        both += u * 2 * covariance;
+    }
+    float agreement = correlation(xy - sumX * sumY / Tiles, fmaxf(0, xx - sumX * sumX / Tiles),
+                                  fmaxf(0, yy - sumY * sumY / Tiles));
+    return (Alignment){agreement, both / fmaxf(.0001f, amount), dist / Tiles};
+}
+
+// A region that stays unmatched throughout the clip is a stronger signal than
+// one unusual patch at a single instant. Allow the object to move in the frame.
+static float absent(const Template *q, const Timeline *t, MotifMatch h) {
+    float best[Objects];
+    double pad = .18 * (h.end - h.start);
+    int lo = (int)fmax(0, h.start - pad), hi = smaller(t->count, (int)ceil(h.end + pad));
+    memcpy(best, t->objects[lo].distance, sizeof best);
+    for (int i = lo + 1; i < hi; i++)
+        for (int j = 0; j < Objects; j++)
+            best[j] = fminf(best[j], t->objects[i].distance[j]);
+    float peak = 0, sum = 0;
+    Tail missing = {0};
+    for (int j = 0; j < Tiles; j++) {
+        float local = 0;
+        for (int k = j; k < Objects; k += Tiles) {
+            local += best[k] + q->tolerance[k];
+            include(&missing, best[k]);
+        }
+        peak = fmaxf(peak, local * .25f);
+        sum += local;
+    }
+    float gap = peak - sum / Objects;
+    return 30 * unit((gap - .24f) / .05f) * unit((mean(missing) - .08f) / .05f);
+}
+
+static int byScore(const void *x, const void *y) {
+    const MotifMatch *a = x, *b = y;
+    if (a->score != b->score) return a->score > b->score ? -1 : 1;
+    return a->start < b->start ? -1 : (a->start > b->start ? 1 : 0);
+}
+
 static int search(const Template *q, Timeline *t, double from, double to, double duration, int same,
                   MotifMatch *matches, int capacity, int (*cancel)(void *), void *context) {
     double base = to - from;
@@ -715,9 +828,24 @@ static int search(const Template *q, Timeline *t, double from, double to, double
                 clip.start = fmax(clip.start, to);
         }
         if (clip.end - clip.start < .5f) continue;
+        Alignment m = alignMotion(q, t, clip);
+        float view = unit((.085f - m.distance) / .045f);
+        float local = 41 + 35 * m.motion + 14 * m.agreement;
+        float adjusted = clip.score + .58f * view * (local - clip.score);
+        // Separate recordings can share the same camera pose but show different objects.
+        // Within a take the object layout can change as the same movement is repeated.
+        if (!same) {
+            adjusted -= 10 * unit((.60f - m.agreement) / .24f) * q->directional;
+            adjusted -= absent(q, t, clip) * (1 - view);
+        }
+        clip.score = 100 * unit(adjusted / 100);
+        if (clip.end - clip.start >= .9 * base) alignTransition(q, t, &clip);
         peaks[result] = c;
         matches[result++] = clip;
     }
+    qsort(matches, result, sizeof(MotifMatch), byScore);
+    while (result > 0 && matches[result - 1].score < .5f)
+        result--;
 done:
     free(all);
     free(peaks);
@@ -753,7 +881,7 @@ int motif_find(const float *reference, int count, double from, double to, const 
         return -1;
     if (frames < 3) return 0;
     Timeline t = {.video = target, .count = frames};
-    Template q;
+    Template q = {.reference = reference};
     int status = prepare(&q, &t, reference, count, from, to - from, cancel, context);
     if (!status) status = search(&q, &t, from, to, duration, sameVideo, matches, capacity, cancel, context);
     if (t.byLag)

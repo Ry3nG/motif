@@ -46,10 +46,10 @@ function release(s) {
   s.worker = null;
   s.indexed = false;
   s.reject?.(Error('cancel'));
-  if (s.url) URL.revokeObjectURL(s.url);
+  if (s.url?.startsWith('blob:')) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js?v=13', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=131', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
     worker.onmessage = ({ data }) =>
@@ -82,29 +82,36 @@ function mediaEvent(el, name, signal) {
   });
 }
 
-// Keep each source in this tab only. Validate replacements before releasing the previous file.
-async function prepare(key, file, signal) {
-  const asset =
-    file ||
-    (await fetch('assets/' + key + '.mp4', { signal }).then((r) => {
-      if (!r.ok) throw Error('media');
-      return r.blob();
-    }));
+// Samples open at a saved result. Running a search always invokes the matcher.
+async function savedExample(key, signal) {
+  const url = 'assets/' + key + '.mp4';
+  const [video, session] = await Promise.all([
+    fetch(url, { signal, headers: { Range: 'bytes=0-1' } }),
+    fetch('./examples.json?v=131', { signal }),
+  ]);
+  if (!video.ok || !session.ok) throw Error('media');
+  const result = (await session.json())[key];
+  const source = video.status === 206 ? url : await video.blob();
   signal.throwIfAborted();
+  return { result, url: typeof source === 'string' ? source : URL.createObjectURL(source) };
+}
+
+// Validate a replacement before releasing the previous video.
+async function prepare(key, file, signal) {
   const s = {
-    key,
-    id: key,
-    kept: new Selections(),
-    skipped: new Set(),
-    keptView: false,
-    url: URL.createObjectURL(asset),
-    rate: 6,
-    threshold: 55,
-    thumbs: [],
-    hits: null,
-    stop: Infinity,
+    key, id: key, kept: new Selections(), skipped: new Set(), keptView: false,
+    rate: 6, threshold: 55, thumbs: [], hits: null, stop: Infinity,
   };
-  signal.addEventListener('abort', () => s.reject?.(Error('cancel')), { once: true });
+  if (!file) {
+    const sample = await savedExample(key, signal);
+    s.defaults = presets[key];
+    s.url = sample.url;
+    s.saved = sample.result;
+    Object.assign(s, s.defaults);
+    applyResults(s, s.saved);
+    return s;
+  }
+  s.url = URL.createObjectURL(file);
   const probe = document.createElement('video');
   try {
     const ready = mediaEvent(probe, 'loadedmetadata', signal);
@@ -115,25 +122,12 @@ async function prepare(key, file, signal) {
     signal.throwIfAborted();
     const duration = probe.duration;
     if (!Number.isFinite(duration) || !probe.videoWidth) throw Error('media');
-    if (file && (duration < 5 || duration > 60.05)) throw Error('length');
-    s.defaults = file
-      ? {
-          duration,
-          name: file.name,
-          start: 0,
-          end: Math.min(Math.round((duration * 20) / 3) / 20, 4),
-          frame: 0.01,
-        }
-      : presets[key];
-    Object.assign(s, s.defaults);
-    if (!file) {
-      await send(s, 'demo', { name: key, n: s.n, duration: s.duration });
-      signal.throwIfAborted();
-      s.indexed = true;
-      await search(s);
-    }
-    signal.throwIfAborted();
-    return s;
+    if (duration < 5 || duration > 60.05) throw Error('length');
+    s.defaults = {
+      duration, name: file.name, start: 0,
+      end: Math.min(Math.round((duration * 20) / 3) / 20, 4), frame: 0.01,
+    };
+    return Object.assign(s, s.defaults);
   } catch (e) {
     release(s);
     throw e;
@@ -164,6 +158,10 @@ async function openClip(key, file) {
   loading?.controller.abort();
   warn();
   if (clip?.key === key && !file) {
+    if (v.error) {
+      v.load();
+      v.currentTime = clip.frame;
+    }
     loading = null;
     controls();
     describe();
@@ -171,6 +169,7 @@ async function openClip(key, file) {
   }
   const controller = new AbortController();
   loading = { key, controller };
+  if (!clip && !file) v.poster = 'assets/' + key + '.webp';
   controls();
   describe();
   try {
@@ -195,6 +194,8 @@ async function openClip(key, file) {
     if (key === 'sport') url.searchParams.set('sample', key);
     else url.searchParams.delete('sample');
     history.replaceState(history.state, '', url);
+    if (key === 'local') v.removeAttribute('poster');
+    else v.poster = 'assets/' + key + '.webp';
     v.src = s.url;
     v.currentTime = s.frame;
     left.max = right.max = s.duration;
@@ -273,6 +274,9 @@ function updateHead() {
     v.pause();
   }
 }
+v.onerror = () => {
+  if (clip && !loading && v.getAttribute('src') === clip.url) warn('media');
+};
 v.onseeking = () => {
   if (!clip?.selected) return;
   const range = clip.selected === 'ref' ? clip : clip.selected;
@@ -359,8 +363,9 @@ function reset() {
   v.currentTime = clip.frame;
   paintRange();
   warn();
+  if (clip.saved) applyResults(clip, clip.saved);
   render();
-  if (clip.indexed) find();
+  if (!clip.saved && clip.indexed) find();
 }
 const bar = $('bar');
 bar.onpointerdown = (e) => {
@@ -474,12 +479,12 @@ async function analyze(s, signal) {
     decoder.load();
   }
 }
-async function search(s) {
-  const result = await send(s, 'search', { start: s.start, end: s.end });
+function applyResults(s, result) {
   $('below').open = false;
   s.hits = result.hits.map((h) => ({ ...h, id: s.id, skipped: s.skipped.has(rangeKey(h)) }));
   s.keptView = false;
   s.still = result.still;
+  s.fromSave = result === s.saved;
   s.selected = null;
   s.stop = Infinity;
 }
@@ -500,11 +505,21 @@ async function find() {
   warn();
   try {
     if (!clip.indexed) {
-      await analyze(clip, signal);
+      if (clip.key === 'local') {
+        await analyze(clip, signal);
+      } else {
+        status(tr('Loading sample index…', '正在加载样片索引…'));
+        $('workInfo').textContent = tr('This search runs on your device.', '检索在当前设备上运行。');
+        await send(clip, 'demo', { name: clip.key, n: clip.n, duration: clip.duration });
+        signal.throwIfAborted();
+        clip.indexed = true;
+      }
       $('busy').close();
     }
     signal.throwIfAborted();
-    await search(clip);
+    const result = await send(clip, 'search', { start: clip.start, end: clip.end });
+    signal.throwIfAborted();
+    applyResults(clip, result);
     $('list').scrollTop = 0;
   } catch (e) {
     if (!signal.aborted) warn(e.message === 'SHORT' ? 'SHORT' : 'analysis');
@@ -556,10 +571,9 @@ function describe() {
         '参考画面变化太小，请换一段更明显的动作。',
       )
     : clip.key !== 'local'
-      ? tr(
-          'Sample · precomputed features · live matching in this tab',
-          '样片使用预计算特征，在当前标签页实时匹配。',
-        )
+      ? clip.hits && clip.fromSave
+        ? tr('Saved example · Search again to run it here.', '已载入示例结果。点击查找可在本机重新检索。')
+        : tr('Sample video · Search runs on this device.', '样片检索在本机运行。')
       : clip.indexed
         ? tr('Local analysis · 6 samples per second', '已在本机分析 · 每秒采样 6 帧')
         : tr(

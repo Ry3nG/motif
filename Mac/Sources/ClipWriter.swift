@@ -26,6 +26,8 @@ enum ClipWriter {
         reader.timeRange = CMTimeRange(
             start: max(.zero, interval.start - margin),
             end: min(asset.duration, interval.end + margin))
+        // Put the index ahead of the payload so viewers can seek during transfer.
+        writer.shouldOptimizeForNetworkUse = true
         writer.movieTimeScale = 60000
         var streams = [Stream]()
         func connect(_ track: AVAssetTrack, _ decode: [String: Any], _ encode: [String: Any]) throws {

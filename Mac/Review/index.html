@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; base-uri 'none'; form-action 'none'"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src 'self' file:; img-src 'self'; base-uri 'none'; form-action 'none'"
     />
     <title>Motif · Review</title>
     <style>
@@ -276,6 +276,7 @@
         border-color: var(--lime);
         color: var(--lime);
       }
+      .card img,
       .card video {
         display: block;
         width: 100%;
@@ -297,6 +298,7 @@
         color: var(--sub);
         font-size: 11px;
       }
+      #loading { color: var(--sub); font-size: 14px; margin: 8px 0; }
       #error {
         color: #ffd8ae;
         background: #37271a;
@@ -437,6 +439,7 @@
           <figcaption id="label"></figcaption>
         </figure>
       </div>
+      <p role="status" id="loading" hidden><span class="en">Loading clips…</span><span class="cn">正在加载片段…</span></p>
       <p role="status" id="error" hidden></p>
       <div class="transport">
         <button id="play">
@@ -494,7 +497,7 @@
     </script>
     <script>
       'use strict';
-      const { durations, demo, chinese } = JSON.parse(document.querySelector('#manifest').textContent);
+      const { durations, demo, chinese, posters = [] } = JSON.parse(document.querySelector('#manifest').textContent);
       const $ = (id) => document.getElementById(id),
         v = $('main'),
         w = $('twin');
@@ -543,7 +546,10 @@
         });
         if (v.error || (pin >= 0 && w.error)) failure();
       }
+      let waitingForReference = false;
       function failure() {
+        waitingForReference = false;
+        $('loading').hidden = true;
         $('error').hidden = false;
         $('error').textContent = tr(
           'Could not play this clip. Check that the numbered MP4 files are next to this page.',
@@ -558,7 +564,10 @@
           if (w.playbackRate !== r) w.playbackRate = r;
           if (!v.paused && w.paused && !w.ended) w.play().catch(() => {});
         } else w.pause();
-        if (force || (!w.seeking && Math.abs(w.currentTime - target) > 0.075)) w.currentTime = target;
+        if ((force || (!w.seeking && Math.abs(w.currentTime - target) > 0.075)) &&
+            w.seekable.length && w.seekable.end(w.seekable.length - 1) >= target) {
+          w.currentTime = target;
+        }
       }
       function paint() {
         const d = Number.isFinite(v.duration) ? v.duration : durations[i] / 1000;
@@ -574,11 +583,24 @@
         if (!v.paused) raf = requestAnimationFrame(tick);
       }
       function pause() {
+        waitingForReference = false;
+        $('loading').hidden = true;
         v.pause();
         w.pause();
         cancelAnimationFrame(raf);
       }
       function play() {
+        $('error').hidden = true;
+        if (v.error) v.load();
+        if (pin >= 0 && w.error) w.load();
+        if (pin >= 0 && w.readyState < 2) {
+          waitingForReference = true;
+          $('loading').hidden = false;
+          w.preload = 'auto';
+          v.preload = 'auto';
+          return;
+        }
+        waitingForReference = false;
         if (v.ended) v.currentTime = 0;
         v.playbackRate = speed;
         v.play().catch((e) => {
@@ -586,7 +608,7 @@
         });
       }
       function toggle() {
-        if (v.paused) play();
+        if (v.paused && !waitingForReference) play();
         else pause();
       }
       function select(k, run) {
@@ -594,10 +616,14 @@
         pause();
         i = k;
         $('error').hidden = true;
+        if (posters[i]) v.poster = posters[i];
         v.src = name(i);
         v.load();
         v.playbackRate = speed;
-        if (pin >= 0 && w.readyState > 0) w.currentTime = 0;
+        if (pin >= 0 && w.readyState > 0) {
+          if (w.seekable.length && w.seekable.end(0) > 0) w.currentTime = 0;
+          else w.load();
+        }
         words();
         paint();
         const c = cards[i],
@@ -618,12 +644,15 @@
         if (cards.length < 2) return;
         if (pin >= 0) {
           pin = -1;
+          if (waitingForReference) play();
           w.pause();
           w.removeAttribute('src');
           w.load();
         } else {
           pin = i;
+          if (posters[pin]) w.poster = posters[pin];
           w.src = name(pin);
+          w.preload = 'auto';
           w.load();
           select((i + 1) % cards.length, true);
         }
@@ -648,12 +677,19 @@
       );
       durations.forEach((ms, k) => {
         const card = document.createElement('button'),
-          thumb = document.createElement('video');
-        thumb.dataset.src = name(k) + '#t=' + Math.min(ms / 2000, 0.4);
-        thumb.preload = 'metadata';
-        thumb.muted = true;
-        thumb.playsInline = true;
-        thumb.tabIndex = -1;
+          thumb = document.createElement(posters[k] ? 'img' : 'video');
+        if (posters[k]) {
+          thumb.alt = '';
+          thumb.loading = 'lazy';
+          thumb.src = posters[k];
+        } else {
+          thumb.dataset.src = name(k) + '#t=' + Math.min(ms / 2000, 0.4);
+          thumb.preload = 'metadata';
+          thumb.muted = true;
+          thumb.playsInline = true;
+          thumb.tabIndex = -1;
+          visible.observe(thumb);
+        }
         const cap = document.createElement('div'),
           ts = document.createElement('time');
         ts.textContent = clock(ms / 1000);
@@ -666,7 +702,6 @@
         };
         $('cards').append(card);
         cards.push(card);
-        visible.observe(thumb);
       });
       $('language').onclick = () => {
         zh = !zh;
@@ -709,8 +744,15 @@
           paint();
         }
       };
+      v.onwaiting = () => { if (!v.paused) $('loading').hidden = false; };
+      v.onplaying = () => { $('loading').hidden = true; };
+      // Seeking a cached clip can briefly take it back to the metadata-only state.
+      w.oncanplay = w.onseeked = () => {
+        if (waitingForReference && pin >= 0 && w.readyState >= 2) play();
+      };
       v.onplay = tick;
       v.onpause = () => {
+        if (!waitingForReference) $('loading').hidden = true;
         w.pause();
         paint();
       };
