@@ -12,36 +12,62 @@ function unit(x, base, size) {
   for (let k = base; k < base + size; k++) x[k] *= scale;
 }
 
-// Fetch streams expose decoded bytes even when Content-Length measures compressed bytes.
-const ANALYSIS_BYTES = 35_662_197;
-async function assets(total, ...paths) {
-  try {
-    const responses = await Promise.all(paths.map((url) => fetch(url)));
-    if (responses.some((r) => !r.ok)) throw Error();
-    let loaded = 0, next = 0;
-    function count(chunk, controller) {
-      loaded += chunk.byteLength;
-      if (loaded >= next || loaded === total) {
-        self.postMessage({ loaded, total });
-        next = loaded + 65536;
+// Progress and range offsets refer to decoded bytes, even on compressed connections.
+const analysisFiles = [
+  ['./dino.onnx', 24_451_943],
+  ['./ort-wasm-simd-threaded.wasm', 11_210_254],
+];
+async function download([path, size], progress) {
+  const buffer = new Uint8Array(size);
+  let offset = 0;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const headers = offset ? { Range: 'bytes=' + offset + '-' } : {};
+      const response = await fetch(path, { headers });
+      if (response.status === 200) offset = 0;
+      else if (response.status !== 206 ||
+               response.headers.get('content-range') !== 'bytes ' + offset + '-' + (size - 1) + '/' + size) {
+        await response.body?.cancel();
+        throw Error();
       }
-      controller.enqueue(chunk);
+      const reader = response.body.getReader();
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer.set(value, offset);
+        offset += value.length;
+        progress(offset);
+      }
+      if (offset === size) return buffer.buffer;
+      throw Error();
+    } catch {
+      if (attempt >= 3) throw Error('DOWNLOAD');
+      if (offset === size) offset = 0;
+      progress(offset, true);
+      await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
     }
-    return await Promise.all(responses.map((r) => {
-      if (!r.body || typeof TransformStream === 'undefined') return r.arrayBuffer();
-      const stream = r.body.pipeThrough(new TransformStream({ transform: count }));
-      return new Response(stream).arrayBuffer();
-    }));
-  } catch {
-    throw Error('DOWNLOAD');
   }
+}
+function assets(files) {
+  const total = files.reduce((n, [, size]) => n + size, 0);
+  const counts = files.map(() => 0);
+  let next = 0;
+  return Promise.all(files.map((file, i) => download(file, (n, retry) => {
+    if (retry || n < counts[i]) next = 0;
+    counts[i] = n;
+    const loaded = counts.reduce((a, b) => a + b);
+    if (loaded >= next || loaded === total) {
+      self.postMessage({ loaded, total, retry });
+      next = retry ? 0 : loaded + 65536;
+    }
+  })));
 }
 
 async function start() {
   if (session) return;
   const [ort, [model, runtime]] = await Promise.all([
     import('./ort.wasm.min.mjs'),
-    assets(ANALYSIS_BYTES, './dino.onnx', './ort-wasm-simd-threaded.wasm'),
+    assets(analysisFiles),
   ]);
   self.postMessage({ initializing: true });
   ort.env.wasm.numThreads = 1;
@@ -120,7 +146,7 @@ self.onmessage = async ({ data: q }) => {
     let result = true;
     switch (q.type) {
       case 'demo': {
-        const [index] = await assets(q.n * WIDTH, './' + q.name + '.idx?v=131');
+        const [index] = await assets([['./' + q.name + '.idx?v=131', q.n * WIDTH]]);
         const packed = new Int8Array(index);
         await install({ packed, length: q.n, rate: 6, duration: q.duration });
         break;

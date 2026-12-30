@@ -53,7 +53,7 @@ function release(s) {
   if (s.url?.startsWith('blob:')) URL.revokeObjectURL(s.url);
 }
 function send(s, type, opts = {}, transfer = []) {
-  const worker = (s.worker ??= new Worker('./engine.js?v=131c', { type: 'module' }));
+  const worker = (s.worker ??= new Worker('./engine.js?v=131d', { type: 'module' }));
   return new Promise((resolve, reject) => {
     s.reject = reject;
     worker.onmessage = ({ data }) => {
@@ -68,7 +68,7 @@ function send(s, type, opts = {}, transfer = []) {
         const label = sample
           ? tr('Loading sample index', '正在加载样片索引')
           : tr('Loading local analysis tools', '正在加载本机分析工具');
-        status(label, Math.min(1, loaded / total));
+        status(data.retry ? tr('Reconnecting…', '正在重新连接…') : label, loaded / total);
         const note = sample
           ? tr('Search runs on this device.', '检索在本机进行。')
           : tr('Your video stays in this tab.', '视频留在当前标签页。');
@@ -463,7 +463,8 @@ async function analyze(s, signal) {
       h = scale * decoder.videoHeight;
     async function seekFrame(i) {
       const done = mediaEvent(decoder, 'seeked', signal);
-      decoder.currentTime = Math.min(s.duration - 0.025, Math.max(0.001, i / s.rate));
+      // Step just inside the target frame to avoid rounding its timestamp into the previous one.
+      decoder.currentTime = Math.min(s.duration - 0.001, i / s.rate + 0.00001);
       await done;
     }
     await seekFrame(0);
