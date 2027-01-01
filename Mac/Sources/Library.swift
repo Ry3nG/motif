@@ -89,6 +89,7 @@ final class Library {
     // result per new scene and never displaces a visual match.
     private func searchScenes(
         _ files: [Source], reference: Film, example: Hit, singleTake: Bool, hits: inout [Hit],
+        colorHits: inout [Hit]?,
         token: Cancellation,
         progress: (Double, String) -> Void
     ) throws -> Bool {
@@ -143,7 +144,7 @@ final class Library {
                     let result = try index.signature(
                         of: film.source, start: 0, end: film.source.duration, token: token)
                     try checkSource(film.source)
-                    return result.palette
+                    return result.palette.peak
                 }
             } catch {
                 try token.check()
@@ -202,6 +203,30 @@ final class Library {
                 score: score, crossScene: semantic)
             hits.removeAll { $0.overlap(match) > 0.2 }
             hits.append(match)
+        }
+        if singleTake, whole, !comparePose, query.palette.confidence > 0, peers.count >= 4, hits.count <= 500,
+            hits.contains(where: { sharedIDs.contains($0.id) && $0.score.rounded() >= 55 })
+        {
+            do {
+                var colors = [String: MotionPalette]()
+                for (i, film) in peers.enumerated() {
+                    try token.check()
+                    let target = film.source
+                    progress(
+                        0.99 + 0.009 * Double(i) / Double(peers.count),
+                        motifText("核对移动物体 ", "Checking moving objects in ") + target.name)
+                    colors[target.id] = try index.signature(
+                        of: target, start: 0, end: target.duration, token: token
+                    ).palette
+                    try checkSource(target)
+                }
+                var byColor = hits
+                query.palette.refine(&byColor, peers: colors)
+                colorHits = byColor
+            } catch {
+                try token.check()
+                complete = false
+            }
         }
         return complete
     }
@@ -308,41 +333,65 @@ final class Library {
                 hits += try query.search(indexed, token: token, compareTakes: compareTakes)
             }
         }
+        var colorHits: [Hit]?
         var complete = true
         if compareTakes && query.variation >= 0.0015 {
             complete = try searchScenes(
                 files, reference: film, example: example, singleTake: example.kind == .take,
-                hits: &hits, token: token, progress: progress)
+                hits: &hits, colorHits: &colorHits, token: token, progress: progress)
         }
         if discoverIn != nil && !hits.contains(where: { $0.score.rounded() >= 55 }) {
             throw noRepetition
         }
-        hits.sort { a, b in
-            let fallbackA = a.crossScene || a.score.rounded() < 55
-            let fallbackB = b.crossScene || b.score.rounded() < 55
-            return fallbackA == fallbackB ? a.score > b.score : !fallbackA
+        func order(_ matches: [Hit]) -> [Int] {
+            matches.indices.sorted { i, j in
+                let a = matches[i]
+                let b = matches[j]
+                let fallbackA = a.crossScene || a.score.rounded() < 55
+                let fallbackB = b.crossScene || b.score.rounded() < 55
+                return fallbackA == fallbackB ? a.score > b.score : !fallbackA
+            }
         }
         try token.check()
         // Reserve the best hit in every source before a long recording
         // consumes all the available slots.
         var quota = 500 - Set(hits.map(\.id)).count
         var seen = Set<String>()
-        let ranked = hits.filter { hit in
-            if seen.insert(hit.id).inserted { return true }
+        let ranked = order(hits).filter { i in
+            if seen.insert(hits[i].id).inserted { return true }
             guard quota > 0 else { return false }
             quota -= 1
             return true
         }
-        let rows = try ranked.map { hit in
+        let rows = try ranked.map { i in
             try token.check()
+            let hit = hits[i]
             var match = hit
             match.phase = alignment(hit, to: example)
             return match.json
         }
-        return [
+        var response: [String: Any] = [
             "sceneIncomplete": !complete, "example": example.json, "hits": rows,
             "static": query.variation < 0.0015,
             "total": hits.count, "cacheHits": reused, "cacheSaved": saved, "cacheFailures": failures,
         ]
+        // The same intervals and timing curves serve both choices. Only send
+        // an alternative order when the visible motion evidence changes.
+        if let colorHits, colorHits.count == ranked.count {
+            let byColor = order(colorHits)
+            let changed = zip(ranked, byColor).contains { i, j in
+                let a = hits[i].score.rounded()
+                let b = colorHits[j].score.rounded()
+                return max(a, b) >= 55 && (i != j || a != b)
+            }
+            if changed {
+                var position = [Int](repeating: 0, count: ranked.count)
+                for (i, index) in ranked.enumerated() { position[index] = i }
+                response["otherOrder"] = byColor.map {
+                    ["index": position[$0], "score": Int(colorHits[$0].score.rounded())]
+                }
+            }
+        }
+        return response
     }
 }

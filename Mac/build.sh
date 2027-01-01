@@ -16,9 +16,11 @@ if [[ ! -d Assets/Actions.mlmodelc ]]; then
         printf '%s  %s\n' "$digest" "$1" | shasum -a 256 --check --status
     }
     if [[ ! -f "$archive" ]] || ! verify_action_model "$archive"; then
-        echo 'Downloading the Motif action model (178 MB)…'
-        curl --fail --location --retry 4 --continue-at - --output "$archive.part" \
-            https://github.com/Ry3nG/motif/releases/download/v2.0.0/Motif-Actions.zip
+        if [[ ! -f "$archive.part" ]] || ! verify_action_model "$archive.part"; then
+            echo 'Downloading the Motif action model (178 MB)…'
+            curl --fail --location --connect-timeout 20 --retry 4 --continue-at - --output "$archive.part" \
+                https://github.com/Ry3nG/motif/releases/download/v2.0.0/Motif-Actions.zip
+        fi
         if ! verify_action_model "$archive.part"; then
             mv "$archive.part" "$archive.invalid.$$"
             echo 'Action model checksum mismatch. Run the build again.' >&2

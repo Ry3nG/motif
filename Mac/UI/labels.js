@@ -99,6 +99,9 @@ const applyLanguage = (() => {
     '官网 ↗': 'Website ↗',
     '反馈问题 ↗': 'Report an issue ↗',
     '语言 / Language': 'Language',
+    同色物体优先: 'Prefer matching colors',
+    '优先匹配移动物体的颜色。已选片段不受影响。':
+      'Give more weight to the color of moving objects. Your picks stay unchanged.',
     跨场景匹配: 'Match across scenes',
     '用「自动发现」或整段短片作参考时，可跨场景比较动作。适合每段 1–30 秒、各拍一次的素材。手动框选局部时只匹配该动作细节。':
       'Use Auto-find or select a whole short take to compare across scenes. Best with 1–30 seconds per file. Mark a smaller range to focus on its visual details.',

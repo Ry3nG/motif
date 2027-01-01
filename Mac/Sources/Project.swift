@@ -44,6 +44,10 @@ struct Project: Codable {
         var original: Mark
         var reference: Mark?
     }
+    struct RankedClip: Codable {
+        let index: Int
+        let score: Int
+    }
     struct State: Codable {
         var ref: Mark
         var results: [Mark]?
@@ -55,6 +59,8 @@ struct Project: Codable {
         let focus: Int?
         let pairing, loop: Bool
         var phaseSync: Bool? = nil
+        var otherOrder: [RankedClip]? = nil
+        var colorFirst: Bool? = nil
     }
     let version: Int
     let files: [Item]
@@ -301,6 +307,14 @@ struct Project: Codable {
             [0.25, 0.5, 0.75, 1, 1.5, 2].contains(s.speed),
             s.focus.map({ activeList.indices.contains($0) && activeList[$0].id == s.active }) ?? true
         else { return false }
+        if let other = s.otherOrder {
+            guard !rows.isEmpty, other.count == rows.count,
+                Set(other.map(\.index)) == Set(rows.indices),
+                other.allSatisfy({ (0...100).contains($0.score) })
+            else { return false }
+        } else if s.colorFirst == true {
+            return false
+        }
         func valid(_ mark: Mark) -> Bool {
             ids.contains(mark.id) && mark.start >= 0 && mark.start < mark.end
                 && mark.end <= 36000.001 && (0...100).contains(mark.score) && Hit.validPhase(mark.phase)

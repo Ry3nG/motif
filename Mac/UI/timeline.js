@@ -132,7 +132,8 @@ function setRef(a, b) {
   if (!drag) dirty();
   if (results !== null || focus) {
     focus = null;
-    results = null;
+    results = otherOrder = null;
+    colorFirst = false;
     checking = false;
     lowMotion = incomplete = false;
     setPair(false);

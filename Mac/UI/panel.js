@@ -137,6 +137,8 @@ function render() {
   $('matchesTab').classList.toggle('current', !showPicks);
   $('picksTab').classList.toggle('current', showPicks);
   $('filter').hidden = $('sort').hidden = $('all').hidden = showPicks || checking;
+  $('objectMode').hidden = showPicks || checking || !otherOrder;
+  $('preferColor').checked = colorFirst;
   $('limit').textContent = $('floor').value;
   $('floor').style.setProperty('--pct', $('floor').value + '%');
   $('sort').querySelector('span').textContent = sortByTime ? tr('时间', 'Time') : tr('相关度', 'Relevance');
@@ -538,6 +540,12 @@ $('floor').oninput = () => {
     setPair(false);
   }
   render();
+};
+$('preferColor').onchange = () => {
+  if (!otherOrder || pending) return;
+  swapRanking();
+  afterChange();
+  $('results').scrollTop = 0;
 };
 $('sort').onclick = () => {
   sortByTime = !sortByTime;

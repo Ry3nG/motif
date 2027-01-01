@@ -61,6 +61,8 @@ let files = [],
   pairing = false,
   repeat = false,
   sortByTime = false,
+  colorFirst = false,
+  otherOrder = null,
   speed = 1,
   showPicks = false;
 let zoom = 1,
@@ -226,6 +228,7 @@ function projectState() {
   return {
     ref: mark(ref),
     results: results?.map(mark) ?? null,
+    ...(otherOrder ? { otherOrder, colorFirst } : {}),
     floor: Number($('floor').value),
     sortByTime,
     showPicks,
@@ -270,6 +273,8 @@ function restoreProject(data) {
   const s = data.state;
   ref = s.ref;
   results = s.results ?? null;
+  otherOrder = s.otherOrder ?? null;
+  colorFirst = s.colorFirst ?? false;
   checking = false;
   picks = new Selections(s.picks);
   showPicks = s.showPicks;
@@ -304,7 +309,8 @@ function restoreProject(data) {
 function load(data) {
   files = data.items;
   step = data.step;
-  results = null;
+  results = otherOrder = null;
+  colorFirst = false;
   picks = new Selections();
   showPicks = false;
   checking = false;
@@ -423,11 +429,25 @@ $('cancel').onclick = () => {
   rpc('cancel');
   $('cancel').disabled = true;
 };
+// Keep the existing hit objects. The current preview and undo history refer to them.
+function swapRanking() {
+  const reverse = [];
+  results = otherOrder.map(({ index, score }, order) => {
+    const hit = results[index];
+    reverse[index] = { index: order, score: hit.score };
+    hit.score = score;
+    hit.num = order + 1;
+    return hit;
+  });
+  otherOrder = reverse;
+  colorFirst = !colorFirst;
+}
 async function search(automatic = false, opening = false) {
   if (!ref || pending || (!automatic && $('search').disabled)) return;
   const result = await run('search', automatic ? { ref, discoverIn: src.id } : { ref },
     automatic ? tr('发现重复动作', 'Finding repeated movements') : tr('分析视频', 'Analyzing videos'));
   if (!result) return;
+  const keepColor = colorFirst && sameRange(ref, result.example);
   focus = null;
   setPair(false);
   if (automatic) {
@@ -444,6 +464,9 @@ async function search(automatic = false, opening = false) {
   showPicks = false;
   checking = false;
   results = result.hits;
+  otherOrder = result.otherOrder ?? null;
+  colorFirst = false;
+  if (keepColor && otherOrder) swapRanking();
   results.forEach((h, i) => {
     h.skipped = previous.some((p) => p.skipped && sameRange(p, h));
     h.num = i + 1;
@@ -505,7 +528,7 @@ document.addEventListener('keydown', (e) => {
     else if (focus) unfocus();
     return;
   }
-  if (e.target.tagName === 'INPUT' && e.key.startsWith('Arrow')) return;
+  if (e.target.tagName === 'INPUT' && (e.key.startsWith('Arrow') || e.key === ' ')) return;
   const key = e.key.toLowerCase();
   if (e.repeat && ['k', 'x', 'u'].includes(key)) return;
   if (key === 'u') {

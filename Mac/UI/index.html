@@ -87,6 +87,10 @@
       <div class="views"><button id="matchesTab">候选 <span id="count">0</span></button><button id="picksTab">已选 <span id="keptCount">0</span></button></div>
       <button id="sort" title="切换排序方式"><i data-icon="sort"></i><span>相似度</span></button>
     </div>
+    <label id="objectMode" hidden title="优先匹配移动物体的颜色。已选片段不受影响。">
+      <span class="swatches" aria-hidden="true"></span>同色物体优先
+      <input id="preferColor" type="checkbox" role="switch">
+    </label>
     <div id="filter" class="filter" title="0–100 的相似度分数，仅表示匹配程度。调低可看到更多候选。">
       <span>最低相似度</span><input type="range" id="floor" aria-label="最低相似度" min="0" max="100" value="55"><b id="limit">55</b>
     </div>

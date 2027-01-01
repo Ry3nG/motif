@@ -22,9 +22,9 @@ final class ActionIndex {
         let direction: [Float], density: [Float]
         let certainty: Float
         let pose: BodyMotion.Signature?
-        let palette: [Float]
+        let palette: MotionPalette
 
-        init?(_ values: [Float], pose: BodyMotion.Signature?, palette: [Float]) {
+        init?(_ values: [Float], pose: BodyMotion.Signature?, palette: MotionPalette) {
             self.palette = palette
             self.pose = pose
             guard values.count == 174, values.allSatisfy(\.isFinite),
