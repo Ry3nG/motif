@@ -34,7 +34,16 @@ struct Source {
             url: url,
             options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
     }
+    // Only these names are valid for the packaged color example.
+    static let takeFiles = Dictionary(
+        uniqueKeysWithValues: (1...12).map {
+            (String(format: "take%02d", $0), String(format: "Take %02d.mp4", $0))
+        })
+    static func takeURL(_ name: String, in root: URL) -> URL {
+        root.appendingPathComponent("Motif Takes").appendingPathComponent(name)
+    }
     var demo: Bool { id == "demo" }
+    var colorExample: Bool { Self.takeFiles[id] != nil }
     var name: String {
         demo ? motifText("SO-101 · 机械臂抓取", "SO-101 · Robot pick and place") : url.lastPathComponent
     }
@@ -82,7 +91,11 @@ struct Source {
                 ))
         }
         self.url = url
-        id = sample ? "demo" : UUID().uuidString
+        if sample {
+            id = Self.takeFiles.first { $0.value == url.lastPathComponent }?.key ?? "demo"
+        } else {
+            id = UUID().uuidString
+        }
         duration = asset.duration.seconds
         let size = track.naturalSize.applying(track.preferredTransform)
         width = Int(abs(size.width).rounded())
@@ -94,7 +107,7 @@ struct Source {
     var json: [String: Any] {
         [
             "id": id, "name": name, "src": mediaURL, "duration": duration, "width": width, "height": height,
-            "fps": fps, "demo": demo,
+            "fps": fps, "demo": demo, "colorExample": colorExample,
         ]
     }
 

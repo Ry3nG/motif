@@ -30,7 +30,10 @@ if [[ ! -d Assets/Actions.mlmodelc ]]; then
     fi
     unzip -oq "$archive" 'Actions.mlmodelc/*' -d "$contents/Resources"
 fi
+unzip -oq Takes.zip 'Motif Takes/*.mp4' -d "$contents/Resources"
 cp UI/* "$contents/Resources/UI/"
+version=$(plutil -extract CFBundleShortVersionString raw "$contents/Info.plist")
+sed "s/@version@/$version/g" UI/index.html > "$contents/Resources/UI/index.html"
 awk '
   /@phase-style/ { while ((getline line < "../Web/phase.css") > 0) print line; next }
   /@phase-player/ { while ((getline line < "../Web/phase.js") > 0) print line; next }

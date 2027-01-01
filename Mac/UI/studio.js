@@ -178,7 +178,7 @@ function receive(event, data) {
     receive('progress', { amount: 0, title });
     if (!$('wait').open) $('wait').showModal();
   }
-  if (['demo', 'open', 'append'].includes(event)) openBatch(event);
+  if (['demo', 'colorDemo', 'open', 'append'].includes(event)) openBatch(event);
   if (['saveProject', 'saveProjectAs', 'openProject'].includes(event)) projectAction(event);
   if (event === 'help' && !$('guide').open) $('help').click();
   if (event === 'export') $('save').click();
@@ -335,7 +335,7 @@ function load(data) {
   };
   setVideo(f, 0, true);
   render();
-  if (f.demo) return search(true, true);
+  if (f.demo || f.colorExample) return search(true, true);
   else if (step > 0.168)
     toast(
       tr(
@@ -364,9 +364,15 @@ function renderLibrary() {
   });
   if (!files.some((f) => f.demo)) {
     const demo = document.createElement('button');
-    demo.innerHTML = icon('play') + tr('打开内置示例', 'Open example');
+    demo.innerHTML = icon('play') + tr('打开机械臂示例', 'Open robot example');
     demo.onclick = () => openBatch('demo');
     menu.append(demo);
+  }
+  if (!files.some((f) => f.colorExample)) {
+    const colors = document.createElement('button');
+    colors.innerHTML = icon('play') + tr('打开同色物体示例', 'Open color example');
+    colors.onclick = () => openBatch('colorDemo');
+    menu.append(colors);
   }
 }
 let observer = new IntersectionObserver(
@@ -480,6 +486,10 @@ async function search(automatic = false, opening = false) {
     toast(tr('部分视频未能完成跨场景匹配，已显示可用结果。', 'Some scene comparisons failed. Available results are shown.'));
   else if (result.cacheFailures)
     toast(tr('部分索引未写入磁盘，搜索已完成。', 'Some indexes could not be saved. Search completed.'));
+  else if (opening && src.colorExample)
+    toast(otherOrder
+      ? tr('试试右侧的「同色物体优先」', 'Try Prefer matching colors in the sidebar.')
+      : tr('请在偏好设置中开启「跨场景匹配」，再点「自动发现」。', 'Enable Match across scenes in Settings, then try Auto-find.'));
   else if (automatic && !opening)
     toast(tr('已选取参考动作 · ', 'Auto-selected reference · ') + time(ref.start) + ' – ' + time(ref.end));
   else if (result.cacheHits)

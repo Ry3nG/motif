@@ -254,7 +254,7 @@ final class Library {
         for f in files {
             try token.check()
             try checkSource(f)
-            let persistent = cacheEnabled && !f.demo
+            let persistent = cacheEnabled && !f.demo && !f.colorExample
             if films[f.id]?.step != step {
                 films.removeValue(forKey: f.id)
                 if persistent {

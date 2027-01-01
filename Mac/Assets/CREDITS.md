@@ -21,3 +21,9 @@ Luc Salommez 于 2026 年使用 LeRobot 录制并标注，按 [CC BY 4.0](https:
 | 55–63 | D1 · 4 | 蓝色方块入盒 | 58.47–61.40 |
 
 自动发现中的搬移动作排序使用了 Luc Salommez [SO-101 D5](https://huggingface.co/datasets/lsalomme/so101-d5v1-all-cubes) 录像的动作统计特征。[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。
+
+## Motif Takes
+
+「同色物体示例」的 12 段影片为 Motif 原创三维动画，以 MIT 许可提供。
+
+The 12 videos in the color example are original 3D animations for Motif, distributed under the MIT license.

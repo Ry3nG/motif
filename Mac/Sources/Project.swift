@@ -25,10 +25,13 @@ struct Project: Codable {
 
     struct Item: Codable {
         let id: String
-        let path: String?  // nil only for Motif's bundled demonstration
+        let path: String?  // Built-in clips are identified by their stable IDs.
         let bytes: Int64
         let digest: String
-        var label: String { path ?? motifText("内置示例 · SO-101", "Built-in example · SO-101") }
+        var label: String {
+            if let path { return path }
+            return motifText("内置示例 · ", "Built-in example · ") + (Source.takeFiles[id] ?? "SO-101")
+        }
     }
     struct Mark: Codable {
         var id: String
@@ -224,7 +227,10 @@ struct Project: Codable {
                     progress((Double(i) + $0) / Double(sources.count))
                 }
             }
-            items.append(Item(id: src.id, path: src.demo ? nil : src.url.path, bytes: proof.0, digest: proof.1))
+            items.append(
+                Item(
+                    id: src.id, path: src.demo || src.colorExample ? nil : src.url.path, bytes: proof.0,
+                    digest: proof.1))
         }
         let project = Project(version: 1, files: items, state: state)
         _ = try project.restoredState(sources)
@@ -281,10 +287,10 @@ struct Project: Codable {
         guard let doc = try? JSONDecoder().decode(Project.self, from: data),
             doc.version == 1, (1...48).contains(doc.files.count),
             Set(doc.files.map(\.id)).count == doc.files.count,
-            Set(doc.files.map(\.path)).count == doc.files.count,
+            Set(doc.files.compactMap(\.path)).count == doc.files.compactMap(\.path).count,
             doc.files.allSatisfy({ item in
                 guard item.bytes > 0, Data(base64Encoded: item.digest)?.count == 32 else { return false }
-                guard let path = item.path else { return item.id == "demo" }
+                guard let path = item.path else { return item.id == "demo" || Source.takeFiles[item.id] != nil }
                 return UUID(uuidString: item.id) != nil && validPath(path)
                     && movieTypes.contains((path as NSString).pathExtension.lowercased())
             }), doc.validState()
@@ -332,7 +338,9 @@ struct Project: Codable {
         progress: (Double) -> Void
     ) throws -> Source {
         let item = files[index]
-        let url = replacement ?? item.path.map { URL(fileURLWithPath: $0, isDirectory: false) } ?? demo
+        let bundled =
+            Source.takeFiles[item.id].map { Source.takeURL($0, in: demo.deletingLastPathComponent()) } ?? demo
+        let url = replacement ?? item.path.map { URL(fileURLWithPath: $0, isDirectory: false) } ?? bundled
         guard Self.movieTypes.contains(url.pathExtension.lowercased()) else {
             throw Issue(motifText("请选择原视频。", "Choose the original video."))
         }

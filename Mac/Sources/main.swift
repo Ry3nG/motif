@@ -121,7 +121,11 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
         file.addItem(
             withTitle: motifText("追加视频…", "Add Videos…"), action: #selector(appendMedia), keyEquivalent: "a"
         ).keyEquivalentModifierMask = [.command, .shift]
-        file.addItem(withTitle: motifText("打开内置示例", "Open Example"), action: #selector(demo), keyEquivalent: "")
+        file.addItem(
+            withTitle: motifText("打开机械臂示例", "Open Robot Example"), action: #selector(demo), keyEquivalent: "")
+        file.addItem(
+            withTitle: motifText("打开同色物体示例", "Open Color Example"), action: #selector(colorDemo),
+            keyEquivalent: "")
         file.addItem(.separator())
         file.addItem(
             withTitle: motifText("打开工作区…", "Open Workspace…"), action: #selector(openProject),
@@ -162,6 +166,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
     @objc func saveProject() { send("saveProject") }
     @objc func saveProjectAs() { send("saveProjectAs") }
     @objc func demo() { send("demo") }
+    @objc func colorDemo() { send("colorDemo") }
     @objc func save() { send("export") }
 
     func send(_ event: String, _ data: Any = [:]) {
@@ -212,7 +217,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
 
     // Read metadata away from AppKit. The existing workspace remains intact
     // until every requested source is local, valid and ready to play.
-    func install(_ urls: [URL], append: Bool = false, reply: @escaping Reply) {
+    func install(_ urls: [URL], append: Bool = false, sample: Bool = false, reply: @escaping Reply) {
         let previous = append ? sources : []
         background({ token in
             let added = try Self.additions(urls, to: previous)
@@ -223,7 +228,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                     Double(i) / Double(added.count),
                     motifText("准备视频 ", "Opening ") + file.lastPathComponent)
                 try Source.prepare(file, token: token)
-                imported.append(try Source(file))
+                imported.append(try Source(file, sample: sample))
             }
             try token.check()
             return previous + imported
@@ -376,7 +381,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                 guard ticket == nil, !inPanel else {
                     throw Issue(motifText("请先结束当前任务", "Finish the current task first."))
                 }
-                if ["open", "demo", "openProject"].contains(op), !confirmReplacement() {
+                if ["open", "demo", "colorDemo", "openProject"].contains(op), !confirmReplacement() {
                     reply(false, nil)
                     return
                 }
@@ -411,6 +416,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, WKScriptMess
                         NSWorkspace.shared.open(url)
                     else { throw Issue(motifText("无法在浏览器中打开链接。", "Could not open this link in a browser.")) }
                     reply(true, nil)
+                case "colorDemo":
+                    let takes = Source.takeFiles.values.sorted().map { Source.takeURL($0, in: library.root) }
+                    install(takes, sample: true, reply: reply)
                 case "demo":
                     reply(
                         try activate([Source(library.root.appendingPathComponent("demo.mp4"), sample: true)]),
